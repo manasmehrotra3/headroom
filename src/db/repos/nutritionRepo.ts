@@ -81,6 +81,34 @@ export function ingredientsForFood(foodId: string): { item: string; qty: number;
   return GROCERY_BY_DISH[foodId] ?? [];
 }
 
+/**
+ * The foods Claude may match a meal photo against: the seed list, your recipes and foods you
+ * added by hand. Packaged products (barcode, USDA) and earlier photo estimates are left out, so
+ * the list stays short and only changes when you add a recipe or food yourself.
+ */
+export function photoCatalogFoods(): { id: string; name: string }[] {
+  return db
+    .select({ id: foods.id, name: foods.name })
+    .from(foods)
+    .where(inArray(foods.source, ['seed', 'recipe', 'custom']))
+    .all()
+    .filter((f) => !f.id.startsWith('ai:'));
+}
+
+/**
+ * Logs one item from a meal photo. A food from the local list is logged as itself; anything
+ * else is saved as an estimated food first (so it can be found in search later) and then logged.
+ */
+export function logPhotoItem(input: { date: DateKey; slot: LogSlot; catalogId: string | null; newFoodId: string; name: string; portion: string; grams: number; per100: Macros }): void {
+  let food = input.catalogId ? getFood(input.catalogId) : undefined;
+  if (!food) {
+    addFood({ id: input.newFoodId, name: input.name, source: 'custom', sourceRef: 'Claude photo estimate', per100: input.per100, servings: [{ label: input.portion, grams: input.grams }], isEstimate: true });
+    food = getFood(input.newFoodId);
+  }
+  if (!food) return;
+  logFood({ date: input.date, slot: input.slot, food, servingLabel: input.portion, quantity: 1, grams: input.grams });
+}
+
 export function servingsFor(foodId: string): ServingRow[] {
   return db.select().from(foodServings).where(eq(foodServings.foodId, foodId)).orderBy(desc(foodServings.isDefault), asc(foodServings.id)).all();
 }

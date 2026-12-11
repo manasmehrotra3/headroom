@@ -52,6 +52,7 @@ export default function SettingsTab() {
           <RowLink icon={<ScaleIcon color={colors.primary} size={18} />} label="Body & goals" onPress={() => router.push('/edit/body')} />
           <RowLink icon={<RunIcon color={colors.primary} size={18} />} label="Running & watch" onPress={() => router.push('/edit/running')} />
           <RowLink icon={<FoodIcon color={colors.primary} size={18} />} label="Diet" onPress={() => router.push('/edit/diet')} />
+          <RowLink icon={<FoodIcon color={colors.primary} size={18} />} label="Food photo AI" onPress={() => router.push('/edit/foodai')} />
           <RowLink icon={<HeartIcon color={colors.primary} size={18} />} label="Injuries & niggles" onPress={() => router.push('/edit/injuries')} />
         </RowGroup>
       </M3Enter>

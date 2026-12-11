@@ -1,6 +1,6 @@
 {
   "name": "headroom",
-  "version": "0.18.0",
+  "version": "0.20.0",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
@@ -19,6 +19,7 @@
     }
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.15.0",
     "@bacons/apple-targets": "^5.0.0",
     "@kingstinct/react-native-healthkit": "^15.1.0",
     "@tanstack/react-query": "^5.102.8",

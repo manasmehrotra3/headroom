@@ -306,6 +306,26 @@ export const TUNABLES = {
     keyLifetimeDays: 365,
   },
 
+  foodAi: {
+    /**
+     * The Claude model that reads meal photos. Opus is the most accurate at portion sizes; swap
+     * to 'claude-sonnet-5-5' for roughly half the cost per photo.
+     */
+    model: 'claude-opus-5-5',
+    /** How hard the model thinks. 'low' is faster and cheaper, 'high' a little more careful. */
+    effort: 'medium',
+    /** Ceiling on the reply, thinking included. A plate's worth of items needs far less. */
+    maxTokens: 16000,
+    /** JPEG quality for the photo sent, 0–1. Lower is smaller and faster; 0.5 keeps dishes legible. */
+    imageQuality: 0.5,
+    /** Claude refuses images over 5 MB. Base64 is 4/3 the size of the file, so this is ~3.7 MB of JPEG. */
+    maxImageBase64Chars: 5_000_000,
+    /** Give up on a request that has not answered in this long. */
+    timeoutSec: 120,
+    /** Grams per press of + / − when adjusting a portion on the review screen. */
+    gramsStep: 10,
+  },
+
   dedupe: {
     /** Two activities are the same if starts are within this and durations within this fraction. */
     startWithinMin: 5,
