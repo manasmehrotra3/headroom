@@ -3,7 +3,7 @@
 A local-first fitness and nutrition app: Garmin data via Health Connect (or Apple Health, or straight from Garmin), a deterministic training-plan engine, a gym workout player, and Indian vegetarian nutrition tracking. Built for one person and sideloaded, not published to any store — but the whole thing is here if you want to build it for yourself or take pieces of it.
 
 The name is the idea: every morning it works out how much training you have room for, given your load ratio, your readiness and the daily time cap.
-Expo SDK 57 + React Native + TypeScript. **All data stays on the phone** — there is no server, no account and no analytics.
+Expo SDK 57 + React Native + TypeScript. **All data stays on the phone** — there is no server, no account and no analytics. The one exception is opt-in: a meal photo you ask Claude to estimate is sent to Anthropic, with your own API key (see [Meal-photo estimates](#meal-photo-estimates-food-photo-ai)).
 
 > Not medical advice. This is a personal tool that makes training and nutrition suggestions from your own numbers; it is not a medical device and has not been reviewed by anyone qualified to review it. Talk to a doctor or a physiotherapist before acting on anything it says, especially about pain or injuries.
 
@@ -14,7 +14,7 @@ Expo SDK 57 + React Native + TypeScript. **All data stays on the phone** — the
 - **Train**: the week's plan with a reason on every change. **Tap any day to see its whole plan**: the exercise list with sets, reps, rest, the station to look for and the suggested weight from your last sessions, or, for a run or ride, the structure step by step. Move / skip / sick / travel and the week rebalances without cramming. Full-screen workout player for YMCA strength days (one exercise at a time, frames, cues, prefilled steppers, auto rest timer with vibration, swap, session timer against the 50-min cap, session RPE). Structured runs with VDOT paces, structured rides with heart-rate zones and cadence, and planned-vs-actual after the watch syncs. Manual log for tennis and anything else.
 - **Race goal mode**: add a race (5K through marathon, sprint / Olympic tri, Ironman 70.3) and the plan builds toward it — phases (base → build → peak → taper → race week), a long ride and long run that ramp and then taper, a predicted finish, and an honest readiness check. A triathlon switches the week to two strength days, a quality ride, a quality run and a Saturday long ride with a brick run, keeping Sunday tennis. From the date swimming starts, two of those days become swims (see Swimming).
 - **Run history**: every run with pace and heart-rate trends, and pace compared at a similar heart rate.
-- **Food**: wavy circular calorie and protein progress indicators, quick add from 220+ Indian vegetarian ingredients and regional dishes (South, West, North and East India, calibrated against INDB / IFCT 2017) with household servings, favourites, recents, copy yesterday, custom recipes, free Open Food Facts India text search and barcode scanning, plus optional USDA search. Alongside breakfast, lunch, snack and dinner there is an **Extras** list for anything eaten outside the planned meals, fruit through the day or a yoghurt, with no limit on how many things go in it. Variety-first weekly meal plan (protein anchor per meal, daily protein-base rotation across paneer/soy/lentils/legumes/besan/dairy, no dish twice in 7 days, cross-week memory, tap any suggested meal to view its scaled recipe & step-by-step instructions, swap any meal) and grocery list. Optional "cook once, eat twice" plans the same dinner two evenings running.
+- **Food**: wavy circular calorie and protein progress indicators, quick add from 220+ Indian vegetarian ingredients and regional dishes (South, West, North and East India, calibrated against INDB / IFCT 2017) with household servings, favourites, recents, copy yesterday, custom recipes, free Open Food Facts India text search and barcode scanning, plus optional USDA search. **Snap a plate** and Claude estimates each item (rotis, dal, sabzi, rice, raita, visible ghee) with Indian household portions; you check and adjust before anything is logged. Alongside breakfast, lunch, snack and dinner there is an **Extras** list for anything eaten outside the planned meals, fruit through the day or a yoghurt, with no limit on how many things go in it. Variety-first weekly meal plan (protein anchor per meal, daily protein-base rotation across paneer/soy/lentils/legumes/besan/dairy, no dish twice in 7 days, cross-week memory, tap any suggested meal to view its scaled recipe & step-by-step instructions, swap any meal) and grocery list. Optional "cook once, eat twice" plans the same dinner two evenings running.
 - **Progress**: 7-day-average weight trend, waist, VO2 max over 90 days, progress photos (on-device only), and the Sunday weekly review (weight, strength PRs, pace at similar heart rate, adherence, next week's plan with its changes explained).
 - **Look, theme and animations (Material 3 Expressive — Material You Ocean)**: redesigned around Compose Material 3 Expressive (1.5.0) tokens in a dark **Material You Ocean** palette (`#101418` canvas, 5-step tonal surface containers `#171C22` → `#323A43`, Ocean primary `#90CDFF` / `#004B70`, Slate secondary `#394857`, and Lilac tertiary `#D6BEE5` / `#523F60`) with a subtle oceanic ambient top wash. Key components include scalloped `MaterialShapes` avatar, readiness and PR badges, animated wavy linear & circular progress indicators (steps, rest timer, calories/protein), shape-morphing connected button groups (trend ranges, week picker, RPE/RIR), split buttons on session cards, and M3 1.5.0 segmented lists (`3 dp` gaps, `24 dp` outer / `6 dp` inner corners). Navigation uses a **Floating Toolbar** (Today, Train, Food, Progress) with a single spring-gliding active pill, a morphing **+** FAB Menu for quick logging (check-in, food, weight, activity), and **M3 Fade-Through** tab transitions with warm tab pre-mounting. Interactions run natively on the UI thread via `react-native-reanimated` (`MotionScheme.expressive()` spring physics) paired with tactile `expo-haptics`. Settings is behind the gear at the top of each tab.
 - **Notifications**: morning digest (one line: sleep, readiness, load, session, targets) and an evening preview of tomorrow's session and meals. Times in Settings.
@@ -267,6 +267,8 @@ EXPO_PUBLIC_USDA_API_KEY=your_key_here
 
 Get a free key from https://api.data.gov/signup. Without it, USDA search is hidden; the local INDB / IFCT Indian food database and Open Food Facts India text search & barcode scanning (no key required) still work.
 
+`EXPO_PUBLIC_` variables are compiled into the app bundle, so treat anything in one as public. That's acceptable for the free USDA key. It's why the Anthropic key for meal photos is not an environment variable but is pasted into the app instead (see [Meal-photo estimates](#meal-photo-estimates-food-photo-ai)).
+
 ## Day-to-day development
 
 ```bash
@@ -300,12 +302,12 @@ src/domain/        Pure TypeScript logic, no React. Unit tested (*.test.ts next 
                    strength/ progression, session time, workout builder
                    running/ VDOT and structured runs
                    plan/ week builder, rules, day adjustments, rescheduling
-                   nutrition/ targets, meal plan, recipes
+                   nutrition/ targets, meal plan, recipes, meal-photo estimate checks
 src/data/          exercises.ts (library), workoutTemplates.ts, foods.ts + indianRegionalFoods.ts (seed DB), youtube.json, exerciseImages.ts (generated)
 src/db/            Drizzle schema, generated migrations, repos (the only code that touches the database)
 src/sources/       Where activity data comes from: healthConnect.ts, appleHealth.ts, garminApi.ts, mock.ts (same interface)
 src/sync/          syncService (read → store → dedupe → recompute), background task, notifications, digest text, backup
-src/services/      Open Food Facts India (text + barcode) and USDA lookups
+src/services/      Open Food Facts India (text + barcode) and USDA lookups; foodPhotoAi.ts (meal photos → Claude)
 src/features/      Screen pieces grouped by feature (workout player parts, forms, plan cards, Floating Toolbar & FAB Menu)
 src/ui/            Material 3 Expressive Ocean theme (theme.ts), Reanimated 4 motion kit (motion.tsx), expressive primitives (expressive.tsx), shared components, cards, charts, icons, formatting
 assets/exercises/  Two frames per exercise from free-exercise-db (public domain)
@@ -337,6 +339,61 @@ Tapping a card on Train (or today's session on the dashboard) opens the full pla
 - Everything else goes to `app/plan/[id].tsx`: target minutes, the variant, the add-on, where it was moved from, the reasons behind it, and for a strength or mobility day the whole exercise list.
 
 That list comes from `previewWorkout` in `src/features/workout/startWorkout.ts`, which runs the same `buildWorkout` that Start runs but writes nothing, so what you read is what you get. It is built from today's equipment and check-in, so a future day is a good preview rather than a promise; pressing Start rebuilds it. Suggested weights come from `suggestWeight` against your logged history and are only shown for exercises that take a load.
+
+## Nutrition tracker
+
+The Food tab tracks calories and protein against a daily target, suggests a week of meals, and makes logging what you actually ate quick. Everything is built around Indian vegetarian home cooking.
+
+### Daily targets
+
+Set from your profile (Settings → Body & goals, Settings → Diet) and shown under Food → targets:
+
+- **Calories**: Mifflin-St Jeor BMR × an activity factor for your day job (1.35 / 1.5 / 1.65), minus a deficit aimed at losing 0.6 % of body weight a week. The deficit is capped at 500 kcal and the target never drops below BMR.
+- **Protein** 1.8 g per kg (kept between 1.6 and 2.0), **fat** at least 0.8 g per kg, **carbs** the rest.
+- **Day types**: carbs go up 15 % on run and tennis days and down 15 % on rest days, so the rings follow the training plan.
+- **Review**: every 14 days the target is checked against your 7-day-average weight trend and moved by 100 kcal if you are losing faster or slower than planned. The reason is shown with the new numbers.
+
+All of these numbers live in `nutrition` in `src/config/tunables.ts`.
+
+### Logging what you ate
+
+Tap **+ Add** on a meal (or **Log food** from the + menu). Each way of adding ends with a portion you can change before it is logged:
+
+| How | What it uses | Needs |
+|---|---|---|
+| Search | 220+ local ingredients and regional dishes (INDB / IFCT 2017), with household servings: 1 roti, 1 katori, 1 cup | Nothing; works offline |
+| Favourites, Recent, Copy yesterday | Your own history | Nothing |
+| New recipe | Your ingredients and number of servings; the dish's values are worked out per 100 g | Nothing |
+| Open Food Facts India | Packaged foods by name | Internet |
+| Scan barcode | Open Food Facts by barcode | Internet, camera |
+| USDA | FoodData Central | Internet, a free key (see [Environment variables](#environment-variables)) |
+| **Meal photo** | Claude estimates the plate | Internet, your Anthropic API key |
+
+Each log stores a snapshot of the calories and macros, so editing a food later never rewrites history. Anything found online is copied into the local list, so it works offline afterwards.
+
+### Meal plan and groceries
+
+Food → Weekly meal plan fills breakfast, lunch, snack and dinner for the week, splitting the day's calories 25 / 35 / 10 / 30 %. Every meal has a protein anchor, the main protein rotates day to day (paneer, soy, lentils, legumes, besan, dairy), and no dish repeats within 7 days, including across weeks. Tap a meal for its scaled recipe and steps, or swap it for one within 20 % on calories and protein. With "cook once, eat twice" on, dinner comes back the next evening as leftovers. The grocery list adds up the week. A planned meal can be logged in one tap.
+
+### Meal-photo estimates (Food photo AI)
+
+Food → + Add → **Estimate from a meal photo**. Take a photo, or pick one from the gallery, and optionally add a note such as "restaurant, ate half the rice" or "this is paneer, not tofu". Claude lists every item separately:
+
+- each portion in Indian household units ("2 phulka", "1 katori", "1 cup cooked") and grams, judged from the plate, katori and spoons in the photo;
+- calories and macros for that portion, counting cooking oil and ghee (home-style unless it looks restaurant-style);
+- how sure it is, and one line on the biggest uncertainty.
+
+**Nothing is logged until you check it.** Adjust each portion with + and −, leave out anything that's wrong, pick the meal, then tap Log. When Claude recognises a dish already in your local list, the app keeps Claude's grams but uses its own values from the food tables. A dish it can't match is saved as an estimated food ("Claude photo estimate") so it turns up in search next time.
+
+**Setting it up.** Create an API key in the [Claude Console](https://platform.claude.com/settings/keys) and paste it into **Settings → Food photo AI**. The app checks the key straight away (this costs nothing) and discards a key Anthropic rejects. Set a monthly spend limit for the key's workspace in the Console. The API is billed per photo, separately from any Claude.ai subscription; a subscription can't be used from another app.
+
+**Where the key lives.** In the phone's secure storage (Keystore-encrypted preferences on Android, Keychain on iOS), like the Garmin key. It is never in the source code, never in the app bundle, never in the database or backups, and only ever sent to Anthropic. That is why this repo can be public. Don't put an Anthropic key in an `EXPO_PUBLIC_` variable: those are compiled into the APK, where anyone with the file can read them.
+
+**What is sent.** The photo, your note, and the names of foods in your local list (so Claude can match them). No health data, weight or targets leave the phone.
+
+**Tuning** (`foodAi` in `src/config/tunables.ts`): the model (`claude-opus-5-5` by default; `claude-sonnet-5-5` costs about half), how hard it thinks (`effort`), photo quality, timeout, and the grams step on the review screen.
+
+**For development.** The request and error handling are in `src/services/foodPhotoAi.ts`, which uses Anthropic's official SDK (`@anthropic-ai/sdk`). The reply comes back as structured JSON against a fixed schema, the instructions and food list are sent as a cached block, and if Claude declines a photo the API retries on a fallback model. Checking the reply, matching local foods and the review maths are pure functions in `src/domain/nutrition/photoEstimate.ts`, with tests alongside. The screens are `app/food/photo.tsx` and `app/edit/foodai.tsx`.
 
 ## Meal slots
 
@@ -421,6 +478,6 @@ Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) for how the pr
 ## Licences and data sources
 
 - Exercise frames: [free-exercise-db](https://github.com/yuhonas/free-exercise-db), public domain.
-- Food composition: Indian Food Composition Tables 2017 (ICMR-NIN) and Indian Nutrient Databank (INDB / Anuvaad) for regional Indian vegetarian dishes and ingredients; recipe dishes are marked as estimates in the app. Packaged foods & text/barcode search from Open Food Facts India; USDA FoodData Central as an optional backup search.
+- Food composition: Indian Food Composition Tables 2017 (ICMR-NIN) and Indian Nutrient Databank (INDB / Anuvaad) for regional Indian vegetarian dishes and ingredients; recipe dishes are marked as estimates in the app. Packaged foods & text/barcode search from Open Food Facts India; USDA FoodData Central as an optional backup search. Meal-photo estimates by Anthropic's Claude, through the user's own API key; matched dishes use the values above, and anything else is marked as an estimate.
 
 MIT licensed. See [LICENSE](LICENSE).
