@@ -85,6 +85,9 @@ export default function FoodSearch() {
             }}
           />
         ) : null}
+        <View style={{ marginBottom: space.sm }}>
+          <Button variant="tonal" label="Estimate from a meal photo" onPress={() => router.push({ pathname: '/food/photo', params: { slot, date } })} />
+        </View>
         <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: space.md }}>
           <View style={{ flex: 1 }}>
             <Button variant="secondary" label="Scan barcode" onPress={() => router.push({ pathname: '/food/scan', params: { slot, date } })} />

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Headroom",
     "slug": "headroom",
-    "version": "0.19.1",
+    "version": "0.20.0",
     "scheme": "headroom",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,7 +10,7 @@
     "backgroundColor": "#101418",
     "ios": {
       "bundleIdentifier": "com.manasmehrotra.headroom",
-      "buildNumber": "23",
+      "buildNumber": "24",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.manasmehrotra.headroom",
-      "versionCode": 23,
+      "versionCode": 24,
       "adaptiveIcon": {
         "backgroundColor": "#0E0F12",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -62,8 +62,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Used only to add progress photos, which stay on this phone.",
-          "cameraPermission": "Used only to take progress photos."
+          "photosPermission": "Used to add progress photos, which stay on this phone, and to pick a meal photo for a calorie estimate.",
+          "cameraPermission": "Used to take progress photos and meal photos for calorie estimates."
         }
       ],
       "./plugins/withoutPushEntitlement",
