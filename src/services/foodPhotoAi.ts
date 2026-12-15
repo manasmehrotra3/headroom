@@ -6,14 +6,14 @@
  * Garmin key: never in the source code, never in the app bundle, never in SQLite or backups,
  * and never in a log or error message. The repo is public; nothing secret is in it.
  *
- * Only the photo, your optional note and the names of foods in the local list are sent. No
+ * Only the photo (if any), the food name you typed, your optional note and the names of foods in the local list are sent. No
  * health data leaves the phone. Results are checked and shaped in domain/nutrition/photoEstimate.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import * as SecureStore from 'expo-secure-store';
 
 import { TUNABLES } from '@/config/tunables';
-import { PHOTO_ESTIMATE_SCHEMA, parsePhotoEstimate, type PhotoEstimate } from '@/domain/nutrition/photoEstimate';
+import { estimateRequestText, PHOTO_ESTIMATE_SCHEMA, parsePhotoEstimate, type PhotoEstimate } from '@/domain/nutrition/photoEstimate';
 
 const KEY_ITEM = 'foodAi.anthropicKey';
 
@@ -70,7 +70,7 @@ function explain(error: unknown): FoodAiError {
     return new FoodAiError('server', `Anthropic refused the request: ${body?.error?.message ?? error.message}`);
   }
   if (error instanceof Anthropic.APIError) return new FoodAiError('server', `Anthropic returned an error (HTTP ${error.status ?? '?'}). Try again later.`);
-  return new FoodAiError('server', 'Something went wrong while estimating the photo. Try again.');
+  return new FoodAiError('server', 'Something went wrong while estimating. Try again.');
 }
 
 /**
@@ -101,11 +101,15 @@ Calories and macros are for the whole portion, not per 100 g. Oil and ghee are t
 
 The food list below is what the person's app already knows, one "id | name" per line. When an item is the same food as one in the list, put that id in catalog_id exactly as written; the app will then use its own nutrition values and only your grams. Match only the same dish, not something merely similar. Otherwise leave catalog_id empty.
 
-Set confidence to high, medium or low for each item. In note, give one short sentence on the biggest uncertainty (usually hidden oil or portion size). If the photo shows no food, return no items and say so in note.`;
+Set confidence to high, medium or low for each item. In note, give one short sentence on the biggest uncertainty (usually hidden oil or portion size). If the photo shows no food, return no items and say so in note.
+
+Sometimes the person adds one food of their own that their list doesn't have, by name, with or without a photo. Then return just that one item under the name they gave. Without a photo, estimate one typical serving as it is usually made in an Indian home (or as the name and note describe it), and use the note to say what you assumed.`;
 
 export interface EstimateRequest {
-  /** JPEG, base64-encoded, no data: prefix. */
-  base64: string;
+  /** JPEG, base64-encoded, no data: prefix. Optional when adding a food of your own by name. */
+  base64?: string;
+  /** Set when adding one food of your own that search couldn't find; the reply is one item with this name. */
+  foodName?: string;
   /** Optional words from the person, e.g. "restaurant, ate half the rice". */
   hint: string;
   /** The local food list from catalogText(). */
@@ -116,11 +120,12 @@ export interface EstimateRequest {
 
 export async function estimateMealPhoto(request: EstimateRequest): Promise<PhotoEstimate> {
   const t = TUNABLES.foodAi;
-  if (request.base64.length > t.maxImageBase64Chars) throw new FoodAiError('too_large', TOO_LARGE);
+  if (!request.base64 && !request.foodName?.trim()) throw new FoodAiError('server', 'Add a photo or a food name first.');
+  if (request.base64 && request.base64.length > t.maxImageBase64Chars) throw new FoodAiError('too_large', TOO_LARGE);
 
   try {
     const api = await client();
-    const hint = request.hint.trim();
+    const text = estimateRequestText({ hint: request.hint, foodName: request.foodName, hasPhoto: Boolean(request.base64) });
     const response = await api.beta.messages.create({
       model: t.model,
       max_tokens: t.maxTokens,
@@ -136,10 +141,12 @@ export async function estimateMealPhoto(request: EstimateRequest): Promise<Photo
       messages: [
         {
           role: 'user',
-          content: [
-            { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: request.base64 } },
-            { type: 'text', text: hint ? `My note: ${hint}` : 'Estimate this meal.' },
-          ],
+          content: request.base64
+            ? [
+                { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: request.base64 } },
+                { type: 'text', text },
+              ]
+            : [{ type: 'text', text }],
         },
       ],
     });

@@ -18,10 +18,16 @@ const CONFIDENCE_LABEL = { high: 'sure', medium: 'fairly sure', low: 'a guess' }
 /**
  * Photo of a meal → Claude's estimate → a list you can adjust → logged. Nothing is logged until
  * you tap Log: portion sizes from a photo are guesses, so every item can be changed or dropped.
+ *
+ * Opened from search with a `name` (a food search couldn't find), it adds that one food instead:
+ * Claude estimates it from the name, your note and, if you take one, a photo. Once logged it is
+ * saved under that name, so it shows up in search from then on.
  */
 export default function PhotoEstimateScreen() {
-  const params = useLocalSearchParams<{ slot?: LogSlot; date?: string }>();
+  const params = useLocalSearchParams<{ slot?: LogSlot; date?: string; name?: string }>();
   const date = params.date ?? todayKey();
+  const ownFood = params.name !== undefined;
+  const [foodName, setFoodName] = useState(params.name?.trim() ?? '');
   const [slot, setSlot] = useState<LogSlot>(params.slot ?? 'lunch');
   const [keySaved, setKeySaved] = useState<boolean | null>(null);
   const [photo, setPhoto] = useState<{ uri: string; base64: string } | null>(null);
@@ -53,20 +59,32 @@ export default function PhotoEstimateScreen() {
     setStatus('');
   };
 
+  const canEstimate = ownFood ? foodName.trim().length > 0 : photo !== null;
+
   const estimate = async () => {
-    if (!photo) return;
+    if (!canEstimate) return;
     setBusy(true);
-    setStatus('Claude is looking at your meal…');
+    setStatus(ownFood ? `Claude is estimating ${foodName.trim()}…` : 'Claude is looking at your meal…');
     try {
       const foods = photoCatalogFoods();
-      const result = await estimateMealPhoto({ base64: photo.base64, hint, catalog: catalogText(foods), knownIds: new Set(foods.map((f) => f.id)) });
-      const rows = toReviewItems(result, (id) => {
-        const food = getFood(id);
+      const name = foodName.trim();
+      const result = await estimateMealPhoto({
+        base64: photo?.base64,
+        foodName: ownFood ? name : undefined,
+        hint,
+        catalog: catalogText(foods),
+        knownIds: new Set(foods.map((f) => f.id)),
+      });
+      // A food of your own always keeps Claude's values and the name you typed, so it is saved
+      // as a new food under that name rather than folded into a similar one already in the list.
+      let rows = toReviewItems(result, (id) => {
+        const food = ownFood ? undefined : getFood(id);
         return food ? per100(food) : undefined;
       });
+      if (ownFood && rows.length === 1) rows = [{ ...rows[0], name }];
       setItems(rows);
       setNote(result.note);
-      setStatus(rows.length ? '' : 'No food found in this photo.');
+      setStatus(rows.length ? '' : ownFood ? 'Claude could not estimate this food. Try adding a note or a photo.' : 'No food found in this photo.');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
     } finally {
@@ -87,9 +105,9 @@ export default function PhotoEstimateScreen() {
   if (keySaved === false) {
     return (
       <>
-        <Stack.Screen options={{ title: 'Meal photo' }} />
+        <Stack.Screen options={{ title: ownFood ? 'Add your own food' : 'Meal photo' }} />
         <Screen edges={['bottom']}>
-          <Body>Meal photos are estimated by Claude, which needs your own Anthropic API key. Add one once and it stays on this phone.</Body>
+          <Body>{ownFood ? 'Your own foods are' : 'Meal photos are'} estimated by Claude, which needs your own Anthropic API key. Add one once and it stays on this phone.</Body>
           <View style={{ height: space.md }} />
           <Button label="Add an API key" onPress={() => router.push('/edit/foodai')} />
         </Screen>
@@ -102,11 +120,18 @@ export default function PhotoEstimateScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Meal photo' }} />
+      <Stack.Screen options={{ title: ownFood ? 'Add your own food' : 'Meal photo' }} />
       <Screen edges={['bottom']}>
+        {ownFood ? (
+          <>
+            <Field label="Food name" value={foodName} onChangeText={setFoodName} placeholder="mum's methi thepla" />
+            <Field label="Note for Claude (optional)" value={hint} onChangeText={setHint} placeholder="homemade, 1 bowl, made with ghee…" />
+            <SectionLabel>Photo (optional, helps with portion size)</SectionLabel>
+          </>
+        ) : null}
         <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: space.md }}>
           <View style={{ flex: 1 }}>
-            <Button label="Take photo" onPress={() => void pick('camera')} disabled={busy} />
+            <Button variant={ownFood ? 'secondary' : 'primary'} label="Take photo" onPress={() => void pick('camera')} disabled={busy} />
           </View>
           <View style={{ flex: 1 }}>
             <Button variant="secondary" label="From gallery" onPress={() => void pick('library')} disabled={busy} />
@@ -114,11 +139,13 @@ export default function PhotoEstimateScreen() {
         </View>
 
         {photo ? (
-          <>
-            <Image source={{ uri: photo.uri }} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md, marginBottom: space.md }} resizeMode="cover" />
-            <Field label="Note for Claude (optional)" value={hint} onChangeText={setHint} placeholder="restaurant, less oil, ate half the rice…" />
-            <Button label={busy ? 'Estimating…' : items ? 'Estimate again' : 'Estimate calories'} onPress={() => void estimate()} disabled={busy} />
-          </>
+          <Image source={{ uri: photo.uri }} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md, marginBottom: space.md }} resizeMode="cover" />
+        ) : null}
+        {photo && !ownFood ? <Field label="Note for Claude (optional)" value={hint} onChangeText={setHint} placeholder="restaurant, less oil, ate half the rice…" /> : null}
+        {canEstimate ? (
+          <Button label={busy ? 'Estimating…' : items ? 'Estimate again' : 'Estimate calories'} onPress={() => void estimate()} disabled={busy} />
+        ) : ownFood ? (
+          <Body dim>Type the food's name to estimate it.</Body>
         ) : (
           <Body dim>Photograph the whole plate from above, with the katori and rotis in view. Only the photo and your note are sent to Anthropic.</Body>
         )}

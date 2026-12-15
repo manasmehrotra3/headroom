@@ -1,4 +1,4 @@
-import { aiFoodId, catalogText, itemMacros, parsePhotoEstimate, per100From, reviewTotals, toReviewItems } from './photoEstimate';
+import { aiFoodId, catalogText, estimateRequestText, itemMacros, parsePhotoEstimate, per100From, reviewTotals, toReviewItems } from './photoEstimate';
 import type { Macros } from './types';
 
 const reply = (items: unknown[], note = 'Oil is a guess.') => ({ items, note });
@@ -91,5 +91,21 @@ describe('ids and catalogue', () => {
 
   it('lists the catalogue in a stable order', () => {
     expect(catalogText([{ id: 'rice', name: 'Rice' }, { id: 'atta', name: 'Atta' }])).toBe('atta | Atta\nrice | Rice');
+  });
+});
+
+describe('request text', () => {
+  it('keeps the meal-photo wording', () => {
+    expect(estimateRequestText({ hint: '', hasPhoto: true })).toBe('Estimate this meal.');
+    expect(estimateRequestText({ hint: ' ate half ', hasPhoto: true })).toBe('My note: ate half');
+  });
+
+  it('asks for one named item for a food of your own', () => {
+    const text = estimateRequestText({ foodName: ' Mum’s thepla ', hint: 'with ghee', hasPhoto: false });
+    expect(text).toContain('Return exactly one item, named "Mum’s thepla"');
+    expect(text).toContain('one typical serving');
+    expect(text).toContain('leave catalog_id empty');
+    expect(text).toContain('My note: with ghee');
+    expect(estimateRequestText({ foodName: 'Thepla', hint: '', hasPhoto: true })).toContain('the portion in the photo');
   });
 });

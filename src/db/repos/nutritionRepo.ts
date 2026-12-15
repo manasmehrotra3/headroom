@@ -102,7 +102,7 @@ export function photoCatalogFoods(): { id: string; name: string }[] {
 export function logPhotoItem(input: { date: DateKey; slot: LogSlot; catalogId: string | null; newFoodId: string; name: string; portion: string; grams: number; per100: Macros }): void {
   let food = input.catalogId ? getFood(input.catalogId) : undefined;
   if (!food) {
-    addFood({ id: input.newFoodId, name: input.name, source: 'custom', sourceRef: 'Claude photo estimate', per100: input.per100, servings: [{ label: input.portion, grams: input.grams }], isEstimate: true });
+    addFood({ id: input.newFoodId, name: input.name, source: 'custom', sourceRef: 'Claude estimate', per100: input.per100, servings: [{ label: input.portion, grams: input.grams }], isEstimate: true });
     food = getFood(input.newFoodId);
   }
   if (!food) return;

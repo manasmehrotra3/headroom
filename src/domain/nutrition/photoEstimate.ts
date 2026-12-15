@@ -170,3 +170,23 @@ export function catalogText(foods: readonly { id: string; name: string }[]): str
     .map((f) => `${f.id} | ${f.name}`)
     .join('\n');
 }
+
+/**
+ * The words sent with a request. Two kinds of request share one prompt:
+ * - a meal photo, split into every item on the plate;
+ * - one food of your own that search couldn't find ("my mum's thepla"), described by name and
+ *   optionally photographed. It comes back as a single item under the name you typed, so it is
+ *   saved under that name and turns up in search next time.
+ */
+export function estimateRequestText(input: { hint: string; foodName?: string; hasPhoto: boolean }): string {
+  const hint = input.hint.trim();
+  const name = input.foodName?.trim();
+  if (!name) return hint ? `My note: ${hint}` : 'Estimate this meal.';
+  const portion = input.hasPhoto ? 'the portion in the photo' : 'one typical serving';
+  const lines = [
+    `Add one food to my list: "${name}". It is not in my food list, so leave catalog_id empty.`,
+    `Return exactly one item, named "${name}", and estimate ${portion}.`,
+  ];
+  if (hint) lines.push(`My note: ${hint}`);
+  return lines.join('\n');
+}

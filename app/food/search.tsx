@@ -9,7 +9,7 @@ import { LOG_SLOT_LABELS } from '@/domain/nutrition/types';
 import { todayKey } from '@/domain/dates';
 import { PortionSheet } from '@/features/food/PortionSheet';
 import { hasUsdaKey, searchOpenFoodFactsIndia, searchUsda, type LookupResult } from '@/services/foodLookup';
-import { Body, Button, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
+import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ConnectedButtonGroup } from '@/ui/expressive';
 import { colors, font, radius, space } from '@/ui/theme';
 
@@ -54,6 +54,16 @@ export default function FoodSearch() {
   };
 
   const activeQuery = onlineSource === 'off' ? offIndia : usda;
+  const typed = query.trim();
+  const showAddOwn = tab === 'search' && typed.length >= 2;
+  // Right under "Nothing local matches" when search came up empty, otherwise at the bottom.
+  const addOwn = showAddOwn ? (
+    <Card>
+      <Body>Can't find "{typed}"? Add it as your own food. Claude estimates the calories from the name, with a photo if you want to add one.</Body>
+      <View style={{ height: space.sm }} />
+      <Button variant="tonal" label={`Add "${typed}" with Claude`} onPress={() => router.push({ pathname: '/food/photo', params: { slot, date, name: typed } })} />
+    </Card>
+  ) : null;
 
   return (
     <>
@@ -116,7 +126,10 @@ export default function FoodSearch() {
             ))}
           </RowGroup>
         ) : (
-          <Body dim>{tab === 'search' ? 'Nothing local matches.' : 'Nothing here yet.'}</Body>
+          <>
+            <Body dim>{tab === 'search' ? 'Nothing local matches.' : 'Nothing here yet.'}</Body>
+            {addOwn}
+          </>
         )}
 
         {tab === 'search' && query.trim().length >= 3 ? (
@@ -144,6 +157,8 @@ export default function FoodSearch() {
             ) : null}
           </View>
         ) : null}
+
+        {local.length > 0 && addOwn ? <View style={{ marginTop: space.md }}>{addOwn}</View> : null}
 
         <Text style={{ color: colors.onSurfaceVariant, fontSize: font.small, marginTop: space.md }}>
           Local Indian dishes follow INDB / IFCT 2017 estimates. Online picks are saved locally for offline use.
