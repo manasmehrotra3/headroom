@@ -7,35 +7,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
 import { db, sqlite } from '@/db/client';
-import * as schema from '@/db/schema';
 import { todayKey } from '@/domain/dates';
 
-const TABLES = {
-  profile: schema.profile,
-  settings: schema.settings,
-  equipment: schema.equipment,
-  schedule_template: schema.scheduleTemplate,
-  sync_state: schema.syncState,
-  body_measurements: schema.bodyMeasurements,
-  progress_photos: schema.progressPhotos,
-  workout_logs: schema.workoutLogs,
-  set_logs: schema.setLogs,
-  activities: schema.activities,
-  sleep_sessions: schema.sleepSessions,
-  daily_metrics: schema.dailyMetrics,
-  checkins: schema.checkins,
-  planned_sessions: schema.plannedSessions,
-  plan_changes: schema.planChanges,
-  run_fitness: schema.runFitness,
-  foods: schema.foods,
-  food_servings: schema.foodServings,
-  recipes: schema.recipes,
-  recipe_ingredients: schema.recipeIngredients,
-  food_logs: schema.foodLogs,
-  favorites: schema.favorites,
-  nutrition_targets: schema.nutritionTargets,
-  meal_plan_items: schema.mealPlanItems,
-} as const;
+import { BACKUP_TABLES } from './backupTables';
+
+const TABLES = BACKUP_TABLES;
 
 export interface Backup {
   /** 'fitness' is the old marker, kept so exports made before the app was renamed still import. */
