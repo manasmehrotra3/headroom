@@ -23,17 +23,20 @@ export function TabHeader({
   subtitle,
   greeting = false,
   showSettings = true,
+  calendar,
 }: {
   title?: string;
   subtitle?: string;
   greeting?: boolean;
   showSettings?: boolean;
+  /** What the calendar button opens. Defaults to this week's training plan. */
+  calendar?: { label: string; onPress: () => void };
 }) {
   return (
     <Animated.View entering={FadeIn.duration(220)} style={styles.row}>
       <View style={styles.left}>{greeting ? <GreetingBlock /> : <TitleBlock title={title ?? ''} subtitle={subtitle} />}</View>
       <View style={styles.actions}>
-        <RoundButton label="This week's plan" onPress={() => router.navigate('/train')}>
+        <RoundButton label={calendar?.label ?? "This week's plan"} onPress={calendar?.onPress ?? (() => router.navigate('/train'))}>
           <CalendarIcon color={colors.onSurface} size={21} />
         </RoundButton>
         {showSettings ? (

@@ -35,7 +35,10 @@ export default function FoodTab() {
 
   return (
     <Screen bottomInset>
-      <TabHeader title="Food" subtitle={targets ? `${dayType} day · ${Math.round(targets.carbsG)} g carbs · ${Math.round(targets.fatG)} g fat` : undefined} />
+      <TabHeader
+        title="Food"
+        calendar={{ label: 'Past days', onPress: () => router.push('/food/history') }}
+        subtitle={targets ? `${dayType} day · ${Math.round(targets.carbsG)} g carbs · ${Math.round(targets.fatG)} g fat` : undefined} />
 
       <M3Enter index={0}>
         <Card>

@@ -1,42 +1,20 @@
 import { Tabs } from 'expo-router';
-import { Easing } from 'react-native';
 
 import { FloatingTabBar } from '@/features/navigation/FloatingTabBar';
+import { TabScene } from '@/features/navigation/TabScene';
 import { colors } from '@/ui/theme';
 
 export default function TabLayout() {
   return (
     <Tabs
       tabBar={(props) => <FloatingTabBar {...props} />}
+      // The switch animation lives in TabScene (Reanimated), not the navigator's native-driver
+      // interpolator: see TabScene for the blank-tab bug that one caused on a cold start.
+      screenLayout={({ children }) => <TabScene>{children}</TabScene>}
       screenOptions={{
         headerShown: false,
         lazy: false,
         sceneStyle: { backgroundColor: colors.background },
-        transitionSpec: {
-          animation: 'timing',
-          config: {
-            duration: 240,
-            easing: Easing.bezier(0.2, 0, 0, 1),
-          },
-        },
-        sceneStyleInterpolator: ({ current }) => ({
-          sceneStyle: {
-            opacity: current.progress.interpolate({
-              inputRange: [-1, -0.52, 0, 0.52, 1],
-              outputRange: [0, 0, 1, 0, 0],
-              extrapolate: 'clamp',
-            }),
-            transform: [
-              {
-                scale: current.progress.interpolate({
-                  inputRange: [-1, -0.52, 0, 0.52, 1],
-                  outputRange: [0.965, 0.965, 1, 0.965, 0.965],
-                  extrapolate: 'clamp',
-                }),
-              },
-            ],
-          },
-        }),
       }}
     >
       <Tabs.Screen name="index" options={{ title: 'Today' }} />
