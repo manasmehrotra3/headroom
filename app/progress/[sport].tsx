@@ -3,6 +3,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import type { ProgressData } from '@/db/repos/progressRepo';
 import { SPORTS, type Sport } from '@/domain/progress';
 import { formatDuration, formatPace } from '@/domain/units';
+import { BestTimes } from '@/features/progress/BestTimes';
 import { DetailScreen, FactCard } from '@/features/progress/DetailScreen';
 import { formatPeriod, previousLabel, SPORT_STYLES, sportChange } from '@/features/progress/format';
 import { RowLink } from '@/ui/components';
@@ -39,6 +40,7 @@ function SportDetail({ sport, data }: { sport: Sport; data: ProgressData }) {
         describe={(i) => ({ headline: `${s.distance(p.weeklyMeters[i])} ${s.unit}`, caption: `${formatPeriod(buckets[i])}${data.window.weeksPerBucket > 1 ? ', average per week' : ''}` })}
       />
 
+      {sport === 'run' ? <BestTimes data={data} /> : null}
       {sport === 'run' ? <PaceAtSameEffort data={data} /> : null}
 
       <ScrubChart

@@ -9,6 +9,7 @@
  * rather than crashing the sync.
  */
 import type { ActivityType } from '@/db/schema';
+import { RACE_DISTANCES, type BestEfforts } from '@/domain/bestTimes';
 import { addDays, daysBetween, toDateKey, type DateKey } from '@/domain/dates';
 import { SLEEP_STAGE } from '@/domain/sleepScore';
 
@@ -71,6 +72,23 @@ export interface GarminActivity {
   calories?: number | null;
   /** The at-rest part of `calories`. */
   bmrCalories?: number | null;
+  /** Fastest stretch inside a run, in seconds, named by whole metres. Only distances the run covered appear. */
+  [split: `fastestSplit_${number}`]: number | null | undefined;
+}
+
+/**
+ * Garmin's fastest splits → our race distances. Matched by nearest distance, not exact name:
+ * Garmin rounds the half to 21098, and no captured run was long enough to show the marathon's name.
+ */
+function mapBestEfforts(a: GarminActivity): BestEfforts {
+  const efforts: BestEfforts = {};
+  for (const [key, value] of Object.entries(a)) {
+    const meters = Number(/^fastestSplit_(\d+)$/.exec(key)?.[1]);
+    const distance = RACE_DISTANCES.find((d) => Math.abs(d.meters - meters) <= 10);
+    const sec = positive(value as number | null);
+    if (distance && sec !== null) efforts[distance.id] = sec;
+  }
+  return efforts;
 }
 
 function positive(value: number | null | undefined): number | null {
@@ -119,6 +137,7 @@ export function mapActivities(list: readonly GarminActivity[] | null | undefined
         avgHr: rounded(a.averageHR),
         maxHr: rounded(a.maxHR),
         activeKcal: total === null ? null : Math.max(0, total - (positive(a.bmrCalories) ?? 0)),
+        ...(type === 'run' ? { bestEfforts: mapBestEfforts(a) } : {}),
       },
     ];
   });

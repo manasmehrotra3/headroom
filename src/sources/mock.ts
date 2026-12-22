@@ -2,6 +2,7 @@
  * Generated demo data so every screen works without a watch (e.g. on an emulator).
  * Deterministic: the same dates always give the same data.
  */
+import { RACE_DISTANCES, type BestEfforts } from '@/domain/bestTimes';
 import { addDays, fromDateKey, toDateKey, weekdayOf, type DateKey } from '@/domain/dates';
 import { SLEEP_STAGE } from '@/domain/sleepScore';
 
@@ -53,6 +54,11 @@ function mockSleep(date: DateKey, r: () => number): SourceSleep {
   return { externalId: `mock:sleep:${date}`, startMs: bed, endMs: wake, stages, score: null };
 }
 
+/** The shorter the stretch, the quicker it is than the run's average. */
+function mockBestEfforts(distanceM: number, sec: number): BestEfforts {
+  return Object.fromEntries(RACE_DISTANCES.filter((d) => d.meters <= distanceM).map((d) => [d.id, (sec / distanceM) * d.meters * (0.92 + 0.08 * (d.meters / distanceM))]));
+}
+
 function mockActivity(date: DateKey, r: () => number): SourceActivity | null {
   const weekday = weekdayOf(date);
   const jitter = (r() - 0.5) * 0.2;
@@ -72,30 +78,37 @@ function mockActivity(date: DateKey, r: () => number): SourceActivity | null {
       };
     case 'wed': {
       const minutes = 32 + jitter * 20;
+      const distanceM = 4800 + jitter * 2000;
       return {
         externalId: `mock:act:${date}`,
         type: 'run',
         title: 'Run',
         startMs: at(date, 6, 30),
         endMs: at(date, 6, 30) + minutes * 60000,
-        distanceM: 4800 + jitter * 2000,
+        distanceM,
         avgHr: Math.round(158 + jitter * 20),
         maxHr: 178,
         activeKcal: 380,
+        bestEfforts: mockBestEfforts(distanceM, minutes * 60),
       };
     }
     case 'sat': {
-      const minutes = 38 + jitter * 20;
+      // One longer run a month, and every third month a half marathon.
+      const [, month, day] = date.split('-').map(Number);
+      const long = day > 7 ? 1 : month % 3 === 0 ? 3.55 : 1.8;
+      const minutes = (38 + jitter * 20) * long;
+      const distanceM = (6000 + jitter * 500) * long;
       return {
         externalId: `mock:act:${date}`,
         type: 'run',
-        title: 'Run',
+        title: long > 1 ? 'Long run' : 'Run',
         startMs: at(date, 8, 0),
         endMs: at(date, 8, 0) + minutes * 60000,
-        distanceM: 6000 + jitter * 2500,
+        distanceM,
         avgHr: Math.round(146 + jitter * 20),
         maxHr: 165,
-        activeKcal: 430,
+        activeKcal: Math.round(430 * long),
+        bestEfforts: mockBestEfforts(distanceM, minutes * 60),
       };
     }
     case 'tue': {

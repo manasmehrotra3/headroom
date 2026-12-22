@@ -133,6 +133,7 @@ function storeSourceData(source: ActivitySource, data: SourceData): void {
       avgHr: a.avgHr,
       maxHr: a.maxHr,
       activeKcal: a.activeKcal,
+      bestEfforts: a.bestEfforts ?? null,
       rpe,
       rpeEstimated: true,
       trimp: a.type === 'run' && a.avgHr !== null && restingHr !== null ? trimp(durationSec, a.avgHr, restingHr, maxHr, sex) : null,

@@ -6,6 +6,7 @@ import { addDays, startOfWeek, todayKey } from '@/domain/dates';
 import { adjustToday, ensureWeek, linkActivitiesToSessions, maybeReestimateVdot, refreshWeek } from '@/db/repos/planRepo';
 import { ensureNutritionTargets } from '@/db/repos/nutritionRepo';
 
+import { backUpIfDue } from './autoBackup';
 import { registerBackgroundSync } from './backgroundTask';
 import { publishWidget } from './widget';
 import { configureNotifications } from './notifications';
@@ -38,6 +39,7 @@ export async function onAppStart(): Promise<void> {
   }
   publishWidget();
   await scheduleDailyNotifications();
+  backUpIfDue();
 }
 
 /** Lighter refresh when the app returns to the foreground during the day. */
@@ -51,4 +53,5 @@ export async function onAppForeground(): Promise<void> {
   }
   publishWidget();
   await scheduleDailyNotifications();
+  backUpIfDue();
 }

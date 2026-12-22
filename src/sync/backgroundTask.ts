@@ -12,6 +12,7 @@ import { loadSettings } from '@/db/repos/profileRepo';
 import { adjustToday, ensureWeek, linkActivitiesToSessions } from '@/db/repos/planRepo';
 import { addDays, parseTimeOfDay, startOfWeek, todayKey } from '@/domain/dates';
 
+import { backUpIfDue } from './autoBackup';
 import { scheduleDailyNotifications } from './digest';
 import { activeSource, getSyncValue, setSyncValue, syncNow } from './syncService';
 
@@ -20,6 +21,9 @@ const DIGEST_DATE_KEY = 'digestPreparedFor';
 
 TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
   try {
+    // Any time of day, and first, so a failed sync never costs a day's backup.
+    backUpIfDue();
+
     const today = todayKey();
     const now = new Date();
     const minutesNow = now.getHours() * 60 + now.getMinutes();

@@ -4,14 +4,17 @@ import { Text, View } from 'react-native';
 
 import type { ProgressData } from '@/db/repos/progressRepo';
 import { todayKey, weekdayOf } from '@/domain/dates';
+import { highlights } from '@/domain/milestones';
 import { PROGRESS_RANGES, progressHeadline, SPORTS, type NutrientProgress, type ProgressRange } from '@/domain/progress';
 import { kgToLb } from '@/domain/units';
 import { TabHeader } from '@/features/navigation/TabHeader';
+import { BestTimes } from '@/features/progress/BestTimes';
 import { changeText, formatPeriod, previousLabel, SPORT_STYLES, sportChange } from '@/features/progress/format';
+import { MilestoneRow } from '@/features/progress/MilestoneRow';
 import { ProgressTile } from '@/features/progress/ProgressTile';
-import { useProgress } from '@/features/progress/useProgress';
+import { useMilestones, useProgress } from '@/features/progress/useProgress';
 import { WeeklyReview } from '@/features/progress/WeeklyReview';
-import { SegmentedControl } from '@/ui/cards';
+import { ListGroup, SectionHeader, SegmentedControl } from '@/ui/cards';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ScallopBadge } from '@/ui/expressive';
 import { formatHoursMinutes, formatMonthDay } from '@/ui/format';
@@ -44,6 +47,7 @@ export default function ProgressTab() {
         <Tiles data={data} />
       </M3Enter>
       <M3Enter index={3}>
+        <BestTimes data={data} onPress={() => router.push({ pathname: '/progress/[sport]', params: { sport: 'run', range } })} />
         <FoodCard data={data} />
         <Text style={styles.footnote}>
           Distance and food are compared with {previousLabel(data.window)}. Weight, VO2 max and strength are measured from the start of the range.
@@ -51,6 +55,10 @@ export default function ProgressTab() {
       </M3Enter>
 
       <M3Enter index={4}>
+        <Milestones />
+      </M3Enter>
+
+      <M3Enter index={5}>
         <SectionLabel>Weekly review</SectionLabel>
         {reviewOpen ? <WeeklyReview /> : <Button variant="secondary" label="Open this week's review" onPress={() => setReviewOpen(true)} />}
       </M3Enter>
@@ -62,6 +70,29 @@ export default function ProgressTab() {
         <RowLink label="Progress photos" onPress={() => router.push('/edit/photos')} />
       </RowGroup>
     </Screen>
+  );
+}
+
+/** The latest few. Opens the full list with what is coming up. */
+function Milestones() {
+  const today = todayKey();
+  const { reached } = useMilestones(today);
+  const open = () => router.push('/progress/milestones');
+  return (
+    <>
+      <SectionHeader title="Milestones" action={{ label: 'See all', onPress: open }} />
+      {reached.length > 0 ? (
+        <ListGroup>
+          {highlights(reached).map((m) => (
+            <MilestoneRow key={m.id} milestone={m} today={today} onPress={open} />
+          ))}
+        </ListGroup>
+      ) : (
+        <Card>
+          <Body dim>Your records show up here after a few sessions.</Body>
+        </Card>
+      )}
+    </>
   );
 }
 

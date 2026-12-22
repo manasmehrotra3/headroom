@@ -29,6 +29,7 @@ import { beginWorkout } from '@/features/workout/startWorkout';
 import { keyExpiryNotice } from '@/sources/garminApiMapping';
 import { PHONE_HEALTH } from '@/sources/phoneHealth';
 import { ensureNotificationPermission } from '@/sync/notifications';
+import { AUTO_BACKUP_KEYS } from '@/sync/backupKeys';
 import { GARMIN_KEY_EXPIRES_KEY, LAST_ERROR_KEY } from '@/sync/syncService';
 import { PagedStatCards, SectionHeader, StatPair, type StatCardProps, type Tone } from '@/ui/cards';
 import { Body, Button, Card, Screen } from '@/ui/components';
@@ -114,6 +115,8 @@ export default function TodayTab() {
       ? (syncValue(LAST_ERROR_KEY) ?? keyExpiryNotice(syncValue(GARMIN_KEY_EXPIRES_KEY), today, TUNABLES.garmin.keyWarningDays)?.message ?? null)
       : null;
 
+  const backupProblem = syncValue(AUTO_BACKUP_KEYS.folder) !== null && syncValue(AUTO_BACKUP_KEYS.error) !== null;
+
   const pages: [StatCardProps, StatCardProps][] = [
     [
       {
@@ -166,6 +169,14 @@ export default function TodayTab() {
           <Card style={{ backgroundColor: colors.warningContainer }}>
             <Text style={{ color: colors.onWarningContainer, fontSize: font.body, fontWeight: '600' }}>{garminProblem}</Text>
             <Button variant="secondary" label="Open Garmin settings" onPress={() => router.push('/edit/health')} />
+          </Card>
+        </M3Enter>
+      ) : null}
+      {backupProblem ? (
+        <M3Enter index={0}>
+          <Card style={{ backgroundColor: colors.warningContainer }}>
+            <Text style={{ color: colors.onWarningContainer, fontSize: font.body, fontWeight: '600' }}>The last automatic backup failed.</Text>
+            <Button variant="secondary" label="Open backup settings" onPress={() => router.push('/edit/backup')} />
           </Card>
         </M3Enter>
       ) : null}

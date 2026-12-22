@@ -1,4 +1,5 @@
 import type { ActivityType } from '@/db/schema';
+import type { BestEfforts } from '@/domain/bestTimes';
 import type { DateKey } from '@/domain/dates';
 
 /** Everything a data source can hand back for a time range. Epoch ms throughout. */
@@ -12,6 +13,8 @@ export interface SourceActivity {
   avgHr: number | null;
   maxHr: number | null;
   activeKcal: number | null;
+  /** Fastest times inside a run. Left out by sources that don't have them. */
+  bestEfforts?: BestEfforts | null;
 }
 
 export interface SourceSleep {

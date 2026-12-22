@@ -272,43 +272,44 @@ export function ListRow({
 }) {
   const captionColor = highlight ? colors.onPrimaryContainer : toneStyle(captionTone).color;
 
-  return (
-    <Animated.View layout={M3_LAYOUT}>
-      <M3Pressable
-        accessibilityRole={onPress ? 'button' : undefined}
-        onPress={onPress}
-        disabled={!onPress}
-        haptic="tap"
-        scaleTo={0.975}
+  const style = [styles.listRow, segmentedCorners(first, last), highlight && styles.listRowHighlight];
+  const content = (
+    <>
+      <View
         style={[
-          styles.listRow,
-          segmentedCorners(first, last),
-          highlight && styles.listRowHighlight,
+          styles.tile,
+          highlight ? { backgroundColor: colors.primary } : tileColor ? { backgroundColor: tileColor } : null,
         ]}
       >
-        <View
-          style={[
-            styles.tile,
-            highlight ? { backgroundColor: colors.primary } : tileColor ? { backgroundColor: tileColor } : null,
-          ]}
-        >
-          {icon}
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.rowTitle, highlight && { color: colors.onPrimaryContainer }]} numberOfLines={1}>
-            {title}
+        {icon}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowTitle, highlight && { color: colors.onPrimaryContainer }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={[styles.rowSubtitle, highlight && { color: colors.onPrimaryContainer, opacity: 0.82 }]} numberOfLines={1}>
+            {subtitle}
           </Text>
-          {subtitle ? (
-            <Text style={[styles.rowSubtitle, highlight && { color: colors.onPrimaryContainer, opacity: 0.82 }]} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          {value ? <Text style={[styles.rowValue, highlight && { color: colors.onPrimaryContainer }]}>{value}</Text> : null}
-          {caption ? <Text style={[styles.rowCaption, { color: captionColor }]}>{caption}</Text> : null}
-        </View>
-      </M3Pressable>
+        ) : null}
+      </View>
+      <View style={{ alignItems: 'flex-end' }}>
+        {value ? <Text style={[styles.rowValue, highlight && { color: colors.onPrimaryContainer }]}>{value}</Text> : null}
+        {caption ? <Text style={[styles.rowCaption, { color: captionColor }]}>{caption}</Text> : null}
+      </View>
+    </>
+  );
+
+  // A row that only shows something is not a disabled button, so it must not be dimmed like one.
+  return (
+    <Animated.View layout={M3_LAYOUT}>
+      {onPress ? (
+        <M3Pressable accessibilityRole="button" onPress={onPress} haptic="tap" scaleTo={0.975} style={style}>
+          {content}
+        </M3Pressable>
+      ) : (
+        <View style={style}>{content}</View>
+      )}
     </Animated.View>
   );
 }

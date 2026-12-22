@@ -5,6 +5,7 @@
  * empty on a Tuesday, which would make every chart end in a cliff and every average read low.
  */
 import { TUNABLES } from '../config/tunables';
+import type { BestEfforts } from './bestTimes';
 import { addDays, daysBetween, type DateKey } from './dates';
 import { paceAtSimilarHr, typicalRunHr, type RunPoint, type SetRecord } from './review';
 import { estimatedOneRepMaxKg } from './strength/progression';
@@ -91,6 +92,8 @@ export interface TrainingActivity {
   distanceM: number | null;
   avgHr: number | null;
   duplicateOf: number | null;
+  /** Fastest times inside a run, when the source sends them. */
+  bestEfforts?: BestEfforts | null;
 }
 
 export interface SportProgress {

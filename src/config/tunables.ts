@@ -326,6 +326,33 @@ export const TUNABLES = {
     gramsStep: 10,
   },
 
+  backup: {
+    /** Automatic backups to keep: the newest from each of this many days. */
+    keepDays: 7,
+  },
+
+  bestTimes: {
+    /** A run up to this much longer than a race distance can stand in for it when the watch sent no time. */
+    distanceSlack: 0.05,
+  },
+
+  milestones: {
+    /** Sessions needed before a best counts as a record, so your first few runs aren't all records. */
+    minSessions: 4,
+    /** Shortest ride (miles) that can hold the "fastest" record. */
+    fastestRideMinMiles: 10,
+    /** Running totals worth marking, in miles for runs and rides and km for swims. */
+    totals: { run: [50, 100, 250, 500, 1000, 1500, 2000], cycling: [100, 250, 500, 1000, 2500, 5000], swim: [5, 10, 25, 50, 100, 200] },
+    /** Mark every this many pounds toward the goal weight. */
+    weightStepLb: 5,
+    /** Days in a row on the protein target. */
+    proteinStreaks: [3, 7, 14, 30, 60, 100],
+    /** A milestone is "new" for this many days. */
+    newForDays: 7,
+    /** How many show on the Progress tab. */
+    shownOnProgress: 3,
+  },
+
   progress: {
     /** Weekly distance has to move by this fraction to count as up or down. */
     volumeChangeFraction: 0.05,

@@ -6,6 +6,7 @@
  *
  * Relative imports only: drizzle-kit reads this file outside of Metro.
  */
+import type { BestEfforts } from '../domain/bestTimes';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 import type { BodyArea } from '../domain/bodyAreas';
@@ -169,6 +170,8 @@ export const activities = sqliteTable(
     avgHr: integer('avg_hr'),
     maxHr: integer('max_hr'),
     activeKcal: real('active_kcal'),
+    /** Fastest mile, 5K and so on inside a run, in seconds. Garmin direct only; null = never sent. */
+    bestEfforts: text('best_efforts', { mode: 'json' }).$type<BestEfforts>(),
     /** Session RPE 1-10. */
     rpe: real('rpe'),
     /** True while the RPE is estimated from heart rate rather than entered. */

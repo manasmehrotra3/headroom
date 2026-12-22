@@ -9,6 +9,7 @@ import * as Sharing from 'expo-sharing';
 import { db, sqlite } from '@/db/client';
 import { todayKey } from '@/domain/dates';
 
+import { AUTO_BACKUP_KEYS } from './backupKeys';
 import { BACKUP_TABLES } from './backupTables';
 
 const TABLES = BACKUP_TABLES;
@@ -51,7 +52,11 @@ export async function importBackup(): Promise<{ ok: boolean; message: string }> 
   if ((backup.app !== 'headroom' && backup.app !== 'fitness') || !backup.tables) return { ok: false, message: 'That file is not a Headroom backup.' };
 
   let rows = 0;
+  const phoneKeys = Object.values(AUTO_BACKUP_KEYS);
+  const marks = phoneKeys.map(() => '?').join(', ');
   sqlite.withTransactionSync(() => {
+    // The backup folder belongs to this phone; the file may come from another one.
+    const keep = sqlite.getAllSync<{ key: string; value: string }>(`SELECT key, value FROM sync_state WHERE key IN (${marks})`, phoneKeys);
     for (const name of Object.keys(TABLES)) {
       const data = backup.tables[name];
       if (!data) continue;
@@ -66,6 +71,8 @@ export async function importBackup(): Promise<{ ok: boolean; message: string }> 
         rows += 1;
       }
     }
+    sqlite.runSync(`DELETE FROM sync_state WHERE key IN (${marks})`, phoneKeys);
+    for (const row of keep) sqlite.runSync('INSERT INTO sync_state (key, value) VALUES (?, ?)', [row.key, row.value]);
   });
   void db;
   return { ok: true, message: `Restored ${rows} rows from ${backup.exportedAt.slice(0, 10)}. Restart the app to be safe.` };
