@@ -177,6 +177,32 @@ async function get<T>(path: string): Promise<T | null> {
   }
 }
 
+/** A GET that returns raw bytes (used for Garmin FIT/ZIP activity downloads). */
+async function getBinary(path: string): Promise<Uint8Array> {
+  const withToken = async (forceNew: boolean) =>
+    send('GET', path, { Accept: '*/*', Authorization: `Bearer ${await bearerToken(forceNew)}` });
+
+  let response = await withToken(false);
+  if (response.status === 401) response = await withToken(true);
+  if (!response.ok) throw new GarminError('server', serverError(response.status));
+
+  const buf = await response.arrayBuffer();
+  if (buf.byteLength === 0) throw new GarminError('server', 'Garmin returned an empty activity file.');
+  return new Uint8Array(buf);
+}
+
+/** Extracts the numeric Garmin activity id from an externalId like `garmin:123456789`. */
+export function garminActivityIdFromExternal(externalId: string | null | undefined): number | null {
+  if (!externalId) return null;
+  const match = /^garmin:(\d+)$/.exec(externalId);
+  return match ? Number(match[1]) : null;
+}
+
+/** Downloads an activity's original FIT archive (`.zip` or `.fit`) from Garmin's Personal API. */
+export async function downloadGarminActivityFit(garminActivityId: number): Promise<Uint8Array> {
+  return getBinary(`/download-service/files/activity/${garminActivityId}`);
+}
+
 /**
  * Checks the saved key end to end: a new token, then one small request. Returns a message to
  * show, and throws a GarminError with its own message when something is wrong.

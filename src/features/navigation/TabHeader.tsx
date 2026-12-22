@@ -16,7 +16,7 @@ import { greetingFor, initialOf } from '@/domain/greeting';
 import { ScallopBadge } from '@/ui/expressive';
 import { CalendarIcon, GearIcon, RestIcon, TodayIcon } from '@/ui/icons';
 import { M3Pressable } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 export function TabHeader({
   title,
@@ -127,10 +127,10 @@ const styles = themedStyles(() => ({
   actions: { flexDirection: 'row', gap: space.sm },
   greeting: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   greetingLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  greetingText: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, fontWeight: '700', letterSpacing: 1 },
-  name: { color: colors.onSurface, fontSize: font.title, fontWeight: '800', letterSpacing: -0.3, marginTop: 1 },
-  title: { color: colors.onSurface, fontSize: font.title + 4, fontWeight: '800', letterSpacing: -0.4 },
-  subtitle: { color: colors.onSurfaceVariant, fontSize: font.small, marginTop: 2, lineHeight: 18 },
+  greetingText: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, ...typeface('label'), letterSpacing: 1 },
+  name: { color: colors.onSurface, fontSize: font.title, ...typeface('display'), letterSpacing: -0.3, marginTop: 1 },
+  title: { color: colors.onSurface, fontSize: font.title + 4, ...typeface('display'), letterSpacing: -0.4 },
+  subtitle: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), marginTop: 2, lineHeight: 18 },
   roundButton: {
     width: 46,
     height: 46,

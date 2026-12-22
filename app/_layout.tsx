@@ -1,7 +1,14 @@
+import { DMSans_400Regular, DMSans_600SemiBold, DMSans_700Bold } from '@expo-google-fonts/dm-sans';
+import { Fraunces_600SemiBold, Fraunces_700Bold } from '@expo-google-fonts/fraunces';
+import { IBMPlexSans_400Regular, IBMPlexSans_600SemiBold, IBMPlexSans_700Bold } from '@expo-google-fonts/ibm-plex-sans';
+import { Inter_400Regular, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
+import { PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
+import { SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
+import { useFonts } from 'expo-font';
 import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -12,30 +19,51 @@ import migrations from '@/db/migrations/migrations';
 import { ensureDefaults } from '@/db/repos/setup';
 import { settings } from '@/db/schema';
 import { onAppForeground, onAppStart } from '@/sync/appStart';
-import { colorScheme, colors, font, setColorScheme, space, type ColorScheme, type ThemeMode } from '@/ui/theme';
+import {
+  colors,
+  font,
+  setTheme,
+  space,
+  themeKey,
+  type ColorScheme,
+  type FontPair,
+  type ThemeMode,
+  type ThemePalette,
+} from '@/ui/theme';
 
 // Registers the background sync task at import time, as expo-task-manager requires.
 import '@/sync/backgroundTask';
 
 /**
- * Paints the very first frame — the migration spinner, which renders before the settings query can
- * run — in the scheme that was chosen last, so a light-theme user gets no dark flash on a cold
- * start. On a first launch the settings table does not exist yet, and the default dark palette
- * stands until `usePaintedScheme` takes over.
+ * Paints the very first frame (the migration spinner, before live queries run) in the stored
+ * scheme, palette and font pair so there is no flash on cold start.
  */
 try {
-  const stored = db.select({ themeMode: settings.themeMode }).from(settings).where(eq(settings.id, 1)).get()?.themeMode;
-  if (stored) setColorScheme(stored === 'system' ? (Appearance.getColorScheme() === 'light' ? 'light' : 'dark') : stored);
+  const stored = db
+    .select({
+      themeMode: settings.themeMode,
+      themePalette: settings.themePalette,
+      fontPair: settings.fontPair,
+    })
+    .from(settings)
+    .where(eq(settings.id, 1))
+    .get();
+  if (stored) {
+    setTheme({
+      scheme: stored.themeMode === 'system' ? (Appearance.getColorScheme() === 'light' ? 'light' : 'dark') : stored.themeMode,
+      palette: stored.themePalette,
+      fontPair: stored.fontPair,
+    });
+  }
 } catch {
-  // No settings table yet: first launch.
+  // No settings table or columns yet (first launch or pending migration).
 }
 
 const queryClient = new QueryClient();
 
 /**
- * Catches any render error in the app instead of showing the red screen (release builds just
- * show a blank one). Expo Router picks this up by name. The message is kept on screen because a
- * crash here is a bug report: there is no server collecting them.
+ * Catches any render error in the app instead of showing a blank release screen.
+ * The message stays on screen as a local bug report since nothing is sent off-device.
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
@@ -58,30 +86,48 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 /**
- * Turns the stored preference into the scheme to paint and swaps the palette before anything below
- * renders. The returned scheme is used as a remount key: screens read `colors` straight from the
- * module, so a new palette only reaches them when they render again.
+ * Resolves the stored theme preferences into live module tokens and returns a remount key so
+ * every mounted screen repaints when scheme, palette or font pairing changes.
  */
-function usePaintedScheme(mode: ThemeMode | null): ColorScheme {
+function usePaintedTheme(
+  mode: ThemeMode | null,
+  palette: ThemePalette | null,
+  pair: FontPair | null,
+): string {
   const phone = useColorScheme();
 
-  // Keeps the keyboard, text selection and system dialogs on the same scheme as the app.
   useEffect(() => {
     if (mode) Appearance.setColorScheme(mode === 'system' ? 'unspecified' : mode);
   }, [mode]);
 
-  // `mode` is null until the settings row arrives. Repainting a default in the meantime would
-  // flash dark over the spinner on every cold start, so the scheme read at import time stands.
-  if (!mode) return colorScheme();
+  if (!mode) return themeKey();
 
   const scheme: ColorScheme = mode === 'system' ? (phone === 'light' ? 'light' : 'dark') : mode;
-  setColorScheme(scheme);
-  return scheme;
+  setTheme({ scheme, palette: palette ?? 'ocean', fontPair: pair ?? 'system' });
+  return themeKey();
 }
 
 export default function RootLayout() {
-  // Applies any new migrations on launch, so app updates keep existing data.
   const { success, error } = useMigrations(db, migrations);
+  const [fontsLoaded, fontError] = useFonts({
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+    Inter_400Regular,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    Fraunces_600SemiBold,
+    Fraunces_700Bold,
+    DMSans_400Regular,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
+    IBMPlexSans_400Regular,
+    IBMPlexSans_600SemiBold,
+    IBMPlexSans_700Bold,
+  });
+
+  const ready = success && (fontsLoaded || Boolean(fontError));
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -90,7 +136,7 @@ export default function RootLayout() {
         <Centered>
           <Text style={{ color: colors.danger, fontSize: font.body }}>Database error: {error.message}</Text>
         </Centered>
-      ) : success ? (
+      ) : ready ? (
         <App />
       ) : (
         <Loading />
@@ -103,9 +149,12 @@ function App() {
   useState(() => ensureDefaults());
   const { data, updatedAt } = useLiveQuery(db.select().from(settings).where(eq(settings.id, 1)));
   const onboarded = data[0]?.onboardingComplete ?? false;
-  const scheme = usePaintedScheme(data[0]?.themeMode ?? null);
+  const activeKey = usePaintedTheme(
+    data[0]?.themeMode ?? null,
+    data[0]?.themePalette ?? null,
+    data[0]?.fontPair ?? null,
+  );
 
-  // Sync, build the week, schedule notifications: on first open after onboarding and on every return to the foreground.
   useEffect(() => {
     if (!onboarded) return;
     void onAppStart();
@@ -118,8 +167,7 @@ function App() {
   if (!updatedAt) return <Loading />;
 
   return (
-    // Remounted on a theme switch so every mounted screen repaints with the new palette.
-    <View key={scheme} style={{ flex: 1, backgroundColor: colors.background }}>
+    <View key={activeKey} style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack
         screenOptions={{
           headerShown: false,
@@ -136,6 +184,7 @@ function App() {
           <Stack.Screen name="plan" />
           <Stack.Screen name="run" />
           <Stack.Screen name="ride" />
+          <Stack.Screen name="activity" />
           <Stack.Screen name="log" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="insights" />
           <Stack.Screen name="food" />

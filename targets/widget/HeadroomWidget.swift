@@ -96,20 +96,44 @@ struct Provider: TimelineProvider {
 
 // MARK: - Look
 
-/// The app's colours, from src/ui/theme.ts.
+/// Material You Ocean palette, aligned with src/ui/theme.ts.
 private enum Palette {
-  static let accent = Color(red: 74 / 255, green: 222 / 255, blue: 128 / 255)
-  static let accentDim = Color(red: 60 / 255, green: 154 / 255, blue: 105 / 255)
-  static let dim = Color(red: 160 / 255, green: 157 / 255, blue: 171 / 255)
-  static let warning = Color(red: 251 / 255, green: 191 / 255, blue: 36 / 255)
-  /// Slate into plum into near-black, like the backdrop behind every app screen.
+  static let primary = Color(red: 144 / 255, green: 205 / 255, blue: 255 / 255)
+  static let primaryContainer = Color(red: 0 / 255, green: 75 / 255, blue: 112 / 255)
+  static let tertiary = Color(red: 214 / 255, green: 190 / 255, blue: 229 / 255)
+  static let tertiaryContainer = Color(red: 82 / 255, green: 63 / 255, blue: 96 / 255)
+  static let onTertiaryContainer = Color(red: 242 / 255, green: 218 / 255, blue: 255 / 255)
+  static let success = Color(red: 122 / 255, green: 223 / 255, blue: 160 / 255)
+  static let dim = Color(red: 186 / 255, green: 196 / 255, blue: 208 / 255)
+  static let warning = Color(red: 244 / 255, green: 201 / 255, blue: 107 / 255)
+  /// Material You Ocean dark ambient wash.
   static let backdrop = LinearGradient(
     colors: [
-      Color(red: 58 / 255, green: 69 / 255, blue: 86 / 255),
-      Color(red: 44 / 255, green: 36 / 255, blue: 51 / 255),
-      Color(red: 11 / 255, green: 10 / 255, blue: 16 / 255),
+      Color(red: 24 / 255, green: 42 / 255, blue: 59 / 255),
+      Color(red: 19 / 255, green: 28 / 255, blue: 38 / 255),
+      Color(red: 16 / 255, green: 20 / 255, blue: 24 / 255),
     ],
     startPoint: .topLeading, endPoint: .bottomTrailing)
+}
+
+private struct ScallopShape: Shape {
+  func path(in rect: CGRect) -> Path {
+    let cx = rect.midX
+    let cy = rect.midY
+    let scale = min(rect.width, rect.height) / 100.0
+    let lobes = 10.0
+    let rOuter = 47.0 * scale
+    let rInner = 40.5 * scale
+    var path = Path()
+    for i in 0...120 {
+      let a = (Double(i) / 120.0) * .pi * 2.0
+      let r = (rOuter + rInner) / 2.0 + ((rOuter - rInner) / 2.0) * cos(lobes * a)
+      let pt = CGPoint(x: cx + r * cos(a), y: cy + r * sin(a))
+      if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+    }
+    path.closeSubpath()
+    return path
+  }
 }
 
 private struct Caption: View {
@@ -132,18 +156,18 @@ private struct BigNumber: View {
 }
 
 private func trendColor(_ s: Snapshot) -> Color {
-  s.vo2Trend == "rising" ? Palette.accent : s.vo2Trend == "falling" ? Palette.warning : Palette.dim
+  s.vo2Trend == "rising" ? Palette.tertiary : s.vo2Trend == "falling" ? Palette.warning : Palette.dim
 }
 
 private struct StepsBar: View {
   let snapshot: Snapshot
   var body: some View {
     ProgressView(value: snapshot.progress)
-      .tint(snapshot.goalHit ? Palette.accent : Palette.accentDim)
+      .tint(snapshot.goalHit ? Palette.success : Palette.primary)
   }
 }
 
-// Home screen, medium: steps on the left, VO2 max on the right, like the Android widget.
+// Home screen, medium: steps on the left, scalloped VO2 max badge on the right, matching Android.
 private struct MediumView: View {
   let s: Snapshot
   var body: some View {
@@ -157,12 +181,18 @@ private struct MediumView: View {
         StepsBar(snapshot: s)
         Text("\(s.remainingText) · \(s.updatedText)").font(.caption2).foregroundStyle(Palette.dim).lineLimit(1)
       }
-      VStack(alignment: .leading, spacing: 4) {
-        Caption("VO2 MAX")
-        BigNumber(text: s.vo2Text)
+      VStack(alignment: .center, spacing: 4) {
+        ZStack {
+          ScallopShape().fill(Palette.tertiaryContainer).frame(width: 64, height: 64)
+          Text(s.vo2Text)
+            .font(.system(size: 20, weight: .bold, design: .rounded))
+            .foregroundStyle(Palette.onTertiaryContainer)
+            .minimumScaleFactor(0.6)
+            .lineLimit(1)
+        }
         Text(s.trendText).font(.caption2).foregroundStyle(trendColor(s)).lineLimit(1)
       }
-      .frame(minWidth: 72, alignment: .leading)
+      .frame(minWidth: 72, alignment: .center)
     }
   }
 }

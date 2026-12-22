@@ -1,16 +1,20 @@
+import { and, desc, eq, gte, isNull, lte } from 'drizzle-orm';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 
+import { db } from '@/db/client';
 import type { ProgressData } from '@/db/repos/progressRepo';
+import { activities } from '@/db/schema';
 import { SPORTS, type Sport } from '@/domain/progress';
 import { formatDuration, formatPace } from '@/domain/units';
 import { BestTimes } from '@/features/progress/BestTimes';
 import { DetailScreen, FactCard } from '@/features/progress/DetailScreen';
 import { formatPeriod, previousLabel, SPORT_STYLES, sportChange } from '@/features/progress/format';
-import { RowLink } from '@/ui/components';
+import { RowGroup, RowLink, SectionLabel } from '@/ui/components';
 import { formatHoursMinutes, formatMonthDay, formatShortDate } from '@/ui/format';
 import { ScrubChart } from '@/ui/progressCharts';
 
-/** Running, cycling or swimming: how far, how fast, and the best of the range. */
+/** Running, cycling or swimming: how far, how fast, best times, and every session in the range. */
 export default function SportScreen() {
   const { sport } = useLocalSearchParams<{ sport: string }>();
   const known = SPORTS.find((s) => s === sport);
@@ -21,11 +25,28 @@ export default function SportScreen() {
 function SportDetail({ sport, data }: { sport: Sport; data: ProgressData }) {
   const s = SPORT_STYLES[sport];
   const p = data[sport];
-  const { buckets } = data.window;
+  const { buckets, from, to } = data.window;
   const change = sportChange(p);
   const labels = buckets.map((b) => formatMonthDay(b.from));
   const speeds = p.speed.map((mps) => (mps === null ? null : s.speedValue(mps)));
   const distance = (meters: number) => (meters > 0 ? `${s.distance(meters)} ${s.unit}` : null);
+
+  const { data: sessions } = useLiveQuery(
+    db
+      .select()
+      .from(activities)
+      .where(
+        and(
+          eq(activities.type, sport),
+          isNull(activities.duplicateOf),
+          gte(activities.date, from),
+          lte(activities.date, to),
+        ),
+      )
+      .orderBy(desc(activities.startedAt))
+      .limit(25),
+    [sport, from, to],
+  );
 
   return (
     <>
@@ -66,7 +87,27 @@ function SportDetail({ sport, data }: { sport: Sport; data: ProgressData }) {
         ]}
       />
 
-      {sport === 'run' ? <RowLink label="Every run" onPress={() => router.push('/insights/runs')} /> : null}
+      {sessions.length > 0 ? (
+        <>
+          <SectionLabel>{sport === 'run' ? 'Recent runs' : sport === 'cycling' ? 'Recent rides' : 'Recent swims'}</SectionLabel>
+          <RowGroup>
+            {sessions.map((a) => {
+              const distText = a.distanceM ? `${s.distance(a.distanceM)} ${s.unit}` : null;
+              const meta = [distText, formatDuration(a.durationSec), a.avgHr ? `${a.avgHr} bpm` : null].filter(Boolean).join(' · ');
+              return (
+                <RowLink
+                  key={a.id}
+                  label={`${formatShortDate(a.date)} · ${a.title}`}
+                  value={meta}
+                  onPress={() => router.push(`/activity/${a.id}`)}
+                />
+              );
+            })}
+          </RowGroup>
+        </>
+      ) : null}
+
+      {sport === 'run' ? <RowLink label="Full run history" onPress={() => router.push('/insights/runs')} /> : null}
     </>
   );
 }

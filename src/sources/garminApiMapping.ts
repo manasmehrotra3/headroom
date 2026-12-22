@@ -11,6 +11,7 @@
 import type { ActivityType } from '@/db/schema';
 import { RACE_DISTANCES, type BestEfforts } from '@/domain/bestTimes';
 import { addDays, daysBetween, toDateKey, type DateKey } from '@/domain/dates';
+import type { ActivityFitDetail, FitHrZone } from '@/domain/fit/types';
 import { SLEEP_STAGE } from '@/domain/sleepScore';
 
 import type { SourceActivity, SourceDaily, SourceSleep, SourceWeight } from './types';
@@ -72,8 +73,110 @@ export interface GarminActivity {
   calories?: number | null;
   /** The at-rest part of `calories`. */
   bmrCalories?: number | null;
+  elevationGain?: number | null;
+  elevationLoss?: number | null;
+  averageRunningCadenceInStepsPerMinute?: number | null;
+  maxRunningCadenceInStepsPerMinute?: number | null;
+  averageBikingCadenceInRevPerMinute?: number | null;
+  maxBikingCadenceInRevPerMinute?: number | null;
+  averageSwimCadenceInStrokesPerMinute?: number | null;
+  avgPower?: number | null;
+  normPower?: number | null;
+  maxPower?: number | null;
+  aerobicTrainingEffect?: number | null;
+  anaerobicTrainingEffect?: number | null;
+  trainingEffectLabel?: string | null;
+  hrTimeInZone_1?: number | null;
+  hrTimeInZone_2?: number | null;
+  hrTimeInZone_3?: number | null;
+  hrTimeInZone_4?: number | null;
+  hrTimeInZone_5?: number | null;
   /** Fastest stretch inside a run, in seconds, named by whole metres. Only distances the run covered appear. */
   [split: `fastestSplit_${number}`]: number | null | undefined;
+}
+
+const GARMIN_ZONE_LABELS = [
+  { zone: 1 as const, label: 'Z1 Easy' },
+  { zone: 2 as const, label: 'Z2 Aerobic' },
+  { zone: 3 as const, label: 'Z3 Tempo' },
+  { zone: 4 as const, label: 'Z4 Threshold' },
+  { zone: 5 as const, label: 'Z5 Max' },
+];
+
+function nonNeg(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function round1(value: number | null | undefined): number | null {
+  const n = nonNeg(value);
+  return n === null ? null : Math.round(n * 10) / 10;
+}
+
+function mapGarminSummaryTelemetry(a: GarminActivity, type: ActivityType): ActivityFitDetail | null {
+  const zoneSecs = [
+    nonNeg(a.hrTimeInZone_1) ?? 0,
+    nonNeg(a.hrTimeInZone_2) ?? 0,
+    nonNeg(a.hrTimeInZone_3) ?? 0,
+    nonNeg(a.hrTimeInZone_4) ?? 0,
+    nonNeg(a.hrTimeInZone_5) ?? 0,
+  ];
+  const zoneTotal = zoneSecs.reduce((s, v) => s + v, 0);
+  const hrZones: FitHrZone[] =
+    zoneTotal > 0
+      ? GARMIN_ZONE_LABELS.map((z, idx) => ({
+          zone: z.zone,
+          label: z.label,
+          seconds: Math.round(zoneSecs[idx]),
+          fraction: Math.round((zoneSecs[idx] / zoneTotal) * 1000) / 1000,
+        }))
+      : [];
+
+  const ascentM = nonNeg(a.elevationGain) !== null ? Math.round(a.elevationGain!) : null;
+  const descentM = nonNeg(a.elevationLoss) !== null ? Math.round(a.elevationLoss!) : null;
+  const avgCadence = rounded(
+    type === 'cycling'
+      ? a.averageBikingCadenceInRevPerMinute
+      : type === 'swim'
+        ? a.averageSwimCadenceInStrokesPerMinute
+        : a.averageRunningCadenceInStepsPerMinute,
+  );
+  const maxCadence = rounded(type === 'cycling' ? a.maxBikingCadenceInRevPerMinute : a.maxRunningCadenceInStepsPerMinute);
+  const avgPowerW = rounded(a.avgPower);
+  const normalizedPowerW = rounded(a.normPower);
+  const maxPowerW = rounded(a.maxPower);
+  const trainingEffectAerobic = round1(a.aerobicTrainingEffect);
+  const trainingEffectAnaerobic = round1(a.anaerobicTrainingEffect);
+  const trainingEffectLabel = a.trainingEffectLabel?.trim() || null;
+
+  const hasAny =
+    hrZones.length > 0 ||
+    ascentM !== null ||
+    descentM !== null ||
+    avgCadence !== null ||
+    avgPowerW !== null ||
+    trainingEffectAerobic !== null ||
+    trainingEffectAnaerobic !== null;
+  if (!hasAny) return null;
+
+  return {
+    source: 'garmin_summary',
+    parsedAt: Date.now(),
+    sport: a.activityType?.typeKey ?? null,
+    subSport: null,
+    ascentM,
+    descentM,
+    avgCadence,
+    maxCadence,
+    avgPowerW,
+    normalizedPowerW,
+    maxPowerW,
+    trainingEffectAerobic,
+    trainingEffectAnaerobic,
+    trainingEffectLabel,
+    laps: [],
+    samples: [],
+    hrZones,
+  };
 }
 
 /**
@@ -126,6 +229,7 @@ export function mapActivities(list: readonly GarminActivity[] | null | undefined
 
     const type = mapActivityType(a.activityType?.typeKey);
     const total = positive(a.calories);
+    const fitDetail = mapGarminSummaryTelemetry(a, type);
     return [
       {
         externalId: `garmin:${a.activityId}`,
@@ -138,6 +242,7 @@ export function mapActivities(list: readonly GarminActivity[] | null | undefined
         maxHr: rounded(a.maxHR),
         activeKcal: total === null ? null : Math.max(0, total - (positive(a.bmrCalories) ?? 0)),
         ...(type === 'run' ? { bestEfforts: mapBestEfforts(a) } : {}),
+        ...(fitDetail ? { fitDetail } : {}),
       },
     ];
   });

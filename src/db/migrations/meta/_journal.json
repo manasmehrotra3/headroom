@@ -57,6 +57,13 @@
       "when": 1797915750938,
       "tag": "0007_demonic_millenium_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797977137317,
+      "tag": "0008_violet_maginty",
+      "breakpoints": true
     }
   ]
 }

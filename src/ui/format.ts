@@ -43,3 +43,15 @@ export function formatCompact(n: number): string {
 export function formatClock(date: Date): string {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
+
+/** Human-friendly sync freshness label: "just now", "12m ago", "2h ago", or "2d ago". */
+export function formatSyncFreshness(lastSyncMs: number | null, nowMs = Date.now()): string {
+  if (!lastSyncMs || !Number.isFinite(lastSyncMs)) return 'Not synced yet';
+  const diffMin = Math.max(0, Math.floor((nowMs - lastSyncMs) / 60000));
+  if (diffMin < 1) return 'Synced just now';
+  if (diffMin < 60) return `Synced ${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `Synced ${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `Synced ${diffDay}d ago`;
+}

@@ -8,16 +8,47 @@ import type { ComponentType } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
-import { FoodIcon, HeartIcon, PlusIcon, RunIcon, ScaleIcon } from '@/ui/icons';
+import { todayKey } from '@/domain/dates';
+import type { LogSlot } from '@/domain/nutrition/types';
+import { CameraIcon, FoodIcon, HeartIcon, PlusIcon, RunIcon, ScaleIcon } from '@/ui/icons';
 import { M3Pressable } from '@/ui/motion';
-import { colors, elevation, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, elevation, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
-const ACTIONS: { label: string; hint: string; href: Href; Icon: ComponentType<{ color: string; size?: number }> }[] = [
-  { label: 'Morning check-in', hint: 'Energy, soreness, pain', href: '/log/checkin', Icon: HeartIcon },
-  { label: 'Log food', hint: 'Search, favourites, recents', href: '/food/search', Icon: FoodIcon },
-  { label: 'Log weight', hint: 'Weigh-in & waist', href: '/progress/weight', Icon: ScaleIcon },
-  { label: 'Log an activity', hint: 'Tennis or anything missed', href: '/log/activity', Icon: RunIcon },
-];
+function defaultMealSlot(hour: number): LogSlot {
+  if (hour < 11) return 'breakfast';
+  if (hour < 15) return 'lunch';
+  if (hour < 18) return 'snack';
+  return 'dinner';
+}
+
+interface QuickAction {
+  label: string;
+  hint: string;
+  Icon: ComponentType<{ color: string; size?: number }>;
+  tone?: 'primary' | 'tertiary';
+  go: () => void;
+}
+
+function buildActions(): QuickAction[] {
+  const push = (href: Href) => () => router.push(href);
+  return [
+    {
+      label: 'Snap a meal',
+      hint: 'Photo estimate with Claude',
+      Icon: CameraIcon,
+      tone: 'tertiary',
+      go: () =>
+        router.push({
+          pathname: '/food/photo',
+          params: { slot: defaultMealSlot(new Date().getHours()), date: todayKey() },
+        }),
+    },
+    { label: 'Morning check-in', hint: 'Energy, soreness, pain', Icon: HeartIcon, go: push('/log/checkin') },
+    { label: 'Log food', hint: 'Search, favourites, recents', Icon: FoodIcon, go: push('/food/search') },
+    { label: 'Log weight', hint: 'Weigh-in & waist', Icon: ScaleIcon, go: push('/progress/weight') },
+    { label: 'Log an activity', hint: 'Tennis, FIT import or manual', Icon: RunIcon, go: push('/log/activity') },
+  ];
+}
 
 export function QuickAddSheet({
   visible,
@@ -28,6 +59,8 @@ export function QuickAddSheet({
   bottomOffset?: number;
   onClose: () => void;
 }) {
+  const actions = buildActions();
+
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.overlay}>
@@ -37,30 +70,30 @@ export function QuickAddSheet({
 
         <View pointerEvents="box-none" style={[styles.anchor, { bottom: bottomOffset }]}>
           <View style={styles.menuStack}>
-            {ACTIONS.map(({ label, hint, href, Icon }, idx) => {
-              // Stagger from bottom item closest to the FAB upward.
-              const reverseIdx = ACTIONS.length - 1 - idx;
+            {actions.map(({ label, hint, Icon, tone, go }, idx) => {
+              const reverseIdx = actions.length - 1 - idx;
+              const isTertiary = tone === 'tertiary';
               return (
                 <Animated.View
                   key={label}
-                  entering={FadeInDown.delay(reverseIdx * 42).springify().damping(16).stiffness(280).mass(0.8)}
+                  entering={FadeInDown.delay(reverseIdx * 38).springify().damping(16).stiffness(280).mass(0.8)}
                 >
                   <M3Pressable
                     accessibilityRole="button"
                     onPress={() => {
                       onClose();
-                      router.push(href);
+                      go();
                     }}
                     haptic="tap"
                     scaleTo={0.95}
-                    style={styles.menuPill}
+                    style={[styles.menuPill, isTertiary && styles.menuPillTertiary]}
                   >
-                    <View style={styles.iconCircle}>
-                      <Icon color={colors.onPrimary} size={19} />
+                    <View style={[styles.iconCircle, isTertiary && styles.iconCircleTertiary]}>
+                      <Icon color={isTertiary ? colors.onTertiary : colors.onPrimary} size={19} />
                     </View>
                     <View style={{ flexShrink: 1 }}>
-                      <Text style={styles.label}>{label}</Text>
-                      <Text style={styles.hint}>{hint}</Text>
+                      <Text style={[styles.label, isTertiary && { color: colors.onTertiaryContainer }]}>{label}</Text>
+                      <Text style={[styles.hint, isTertiary && { color: colors.onTertiaryContainer }]}>{hint}</Text>
                     </View>
                   </M3Pressable>
                 </Animated.View>
@@ -120,6 +153,9 @@ const styles = themedStyles(() => ({
     shadowOffset: { width: 0, height: 6 },
     elevation: 10,
   },
+  menuPillTertiary: {
+    backgroundColor: colors.tertiaryContainer,
+  },
   iconCircle: {
     width: 40,
     height: 40,
@@ -128,8 +164,11 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { color: colors.onPrimaryContainer, fontSize: font.body, fontWeight: '700' },
-  hint: { color: colors.onPrimaryContainer, opacity: 0.78, fontSize: font.caption + 1, marginTop: 1 },
+  iconCircleTertiary: {
+    backgroundColor: colors.tertiary,
+  },
+  label: { color: colors.onPrimaryContainer, fontSize: font.body, ...typeface('bodyBold') },
+  hint: { color: colors.onPrimaryContainer, opacity: 0.78, fontSize: font.caption + 1, ...typeface('body'), marginTop: 1 },
   closeRow: { alignItems: 'flex-end' },
   closeFab: {
     width: 62,

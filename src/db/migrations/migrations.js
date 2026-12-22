@@ -9,6 +9,7 @@ import m0004 from './0004_grey_gauntlet.sql';
 import m0005 from './0005_special_maggott.sql';
 import m0006 from './0006_gray_lyja.sql';
 import m0007 from './0007_demonic_millenium_guard.sql';
+import m0008 from './0008_violet_maginty.sql';
 
   export default {
     journal,
@@ -20,7 +21,8 @@ m0003,
 m0004,
 m0005,
 m0006,
-m0007
+m0007,
+m0008
     }
   }
   

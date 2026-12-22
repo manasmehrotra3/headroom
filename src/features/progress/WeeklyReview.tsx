@@ -19,11 +19,11 @@ import { formatPace, paceSecPerMile } from '@/domain/units';
 import { vo2Summary } from '@/domain/vo2';
 import { weightTrend } from '@/domain/weightTrend';
 import { Chip } from '@/ui/cards';
-import { LineChartCard } from '@/ui/charts';
 import { Body, Button, Card } from '@/ui/components';
 import { ScallopBadge } from '@/ui/expressive';
-import { formatLb } from '@/ui/format';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { formatLb, formatMonthDay, formatShortDate } from '@/ui/format';
+import { ScrubChart } from '@/ui/progressCharts';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 /** Sunday evening: weight, PRs, pace trend, adherence, and next week's plan with reasons. */
 export function WeeklyReview() {
@@ -98,13 +98,24 @@ export function WeeklyReview() {
       <Card>
         <Text style={styles.h}>Running: pace at similar heart rate</Text>
         {data.pace && data.pace.points.length >= 2 ? (
-          <>
-            <Body>
-              Runs near {data.refHr} bpm: {formatPace(data.pace.points.at(-1)!.paceSecPerMile)} latest
-              {data.pace.changeSecPerMile !== null ? `, ${Math.abs(Math.round(data.pace.changeSecPerMile))} s/mi ${data.pace.changeSecPerMile <= 0 ? 'faster' : 'slower'} than 12 weeks ago` : ''}
-            </Body>
-            <LineChartCard series={data.pace.points.map((p) => Math.round(p.paceSecPerMile))} labels={data.pace.points.map((p) => p.date.slice(5))} formatY={(v) => formatPace(v).replace(' /mi', '')} />
-          </>
+          <ScrubChart
+            title="Pace at similar heart rate"
+            headline={formatPace(data.pace.points.at(-1)!.paceSecPerMile)}
+            caption={
+              data.pace.changeSecPerMile !== null
+                ? `Near ${data.refHr} bpm · ${Math.abs(Math.round(data.pace.changeSecPerMile))} s/mi ${data.pace.changeSecPerMile <= 0 ? 'faster' : 'slower'} than 12 weeks ago`
+                : `Runs near ${data.refHr} bpm`
+            }
+            kind="line"
+            invert
+            series={[{ label: 'Pace', color: colors.sportRun, values: data.pace.points.map((p) => Math.round(p.paceSecPerMile)) }]}
+            labels={data.pace.points.map((p) => formatMonthDay(p.date))}
+            formatAxis={(v) => formatPace(v).replace(' /mi', '')}
+            describe={(i) => ({
+              headline: formatPace(data.pace!.points[i].paceSecPerMile),
+              caption: formatShortDate(data.pace!.points[i].date),
+            })}
+          />
         ) : (
           <Body dim>Needs a few runs with heart rate at a similar effort.</Body>
         )}
@@ -139,10 +150,10 @@ export function WeeklyReview() {
 
 const styles = themedStyles(() => ({
   heroHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  h: { color: colors.onSurface, fontSize: font.body, fontWeight: '700' },
-  reviewHeading: { color: colors.onSecondaryContainer, fontSize: font.body + 1, fontWeight: '800' },
-  reviewBody: { color: colors.onSecondaryContainer, fontSize: font.large, fontWeight: '700' },
-  reviewSub: { color: colors.onSecondaryContainer, opacity: 0.85, fontSize: font.small, lineHeight: 19 },
+  h: { color: colors.onSurface, fontSize: font.body, ...typeface('heading') },
+  reviewHeading: { color: colors.onSecondaryContainer, fontSize: font.body + 1, ...typeface('title') },
+  reviewBody: { color: colors.onSecondaryContainer, fontSize: font.large, ...typeface('metric') },
+  reviewSub: { color: colors.onSecondaryContainer, opacity: 0.85, fontSize: font.small, ...typeface('body'), lineHeight: 19 },
   prRow: {
     flexDirection: 'row',
     alignItems: 'center',

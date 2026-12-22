@@ -32,8 +32,8 @@ export const LAST_ERROR_KEY = 'lastSyncError';
 /** The day the Garmin key stops working, "YYYY-MM-DD". Not a secret, unlike the key itself. */
 export const GARMIN_KEY_EXPIRES_KEY = 'garminKeyExpires';
 
-/** Set once the past year's runs have been read again for their fastest splits. Renamed when a distance is added, so it runs again. */
-const RUN_TIMES_KEY = 'runTimesFilledWith1K';
+/** Set once the past year's runs and telemetry have been read from Garmin. Renamed when new fields are added, so it backfills once. */
+const RUN_TIMES_KEY = 'garminTelemetryFilledV2';
 
 export function getSyncValue(key: string): string | null {
   return db.select().from(syncState).where(eq(syncState.key, key)).get()?.value ?? null;
@@ -124,7 +124,9 @@ export async function fillMissingRunTimes(): Promise<void> {
   if (loadSettings().dataSource !== 'garmin_api' || getSyncValue(RUN_TIMES_KEY)) return;
   const today = todayKey();
   const window = { from: addDays(today, -TUNABLES.sync.backfillDays), to: today };
-  if (runsWithoutTimes(activitiesBetween(window.from, window.to), window) > 0 && !(await backfillSync()).ok) return;
+  const list = activitiesBetween(window.from, window.to);
+  const missingTelemetry = list.some((a) => a.source === 'garmin_api' && !a.fitDetail);
+  if ((runsWithoutTimes(list, window) > 0 || missingTelemetry) && !(await backfillSync()).ok) return;
   setSyncValue(RUN_TIMES_KEY, today);
 }
 
@@ -151,6 +153,7 @@ function storeSourceData(source: ActivitySource, data: SourceData): void {
       maxHr: a.maxHr,
       activeKcal: a.activeKcal,
       bestEfforts: a.bestEfforts ?? null,
+      fitDetail: a.fitDetail ?? null,
       rpe,
       rpeEstimated: true,
       trimp: a.type === 'run' && a.avgHr !== null && restingHr !== null ? trimp(durationSec, a.avgHr, restingHr, maxHr, sex) : null,

@@ -8,10 +8,11 @@ import { ensureNutritionTargets } from '@/db/repos/nutritionRepo';
 
 import { backUpIfDue } from './autoBackup';
 import { registerBackgroundSync } from './backgroundTask';
-import { publishWidget } from './widget';
-import { configureNotifications } from './notifications';
 import { scheduleDailyNotifications } from './digest';
-import { activeSource, fillMissingRunTimes, syncNow } from './syncService';
+import { backfillRecentGarminFits } from './fitSync';
+import { configureNotifications } from './notifications';
+import { activeSource, fillMissingRunTimes, syncNow, type SyncResult } from './syncService';
+import { publishWidget } from './widget';
 
 let started = false;
 
@@ -42,6 +43,7 @@ export async function onAppStart(): Promise<void> {
   backUpIfDue();
   // Last, because it can take a minute the first time.
   await fillMissingRunTimes();
+  await backfillRecentGarminFits(4);
 }
 
 /** Lighter refresh when the app returns to the foreground during the day. */
@@ -52,8 +54,24 @@ export async function onAppForeground(): Promise<void> {
   if (activeSource()) {
     await syncNow();
     linkActivitiesToSessions(addDays(today, -7), today);
+    void backfillRecentGarminFits(3);
   }
   publishWidget();
   await scheduleDailyNotifications();
   backUpIfDue();
+}
+
+/** On-demand pull-to-refresh from the Today tab. */
+export async function manualRefreshToday(): Promise<SyncResult> {
+  const today = todayKey();
+  const weekStart = startOfWeek(today);
+  const result = await syncNow();
+  if (result.ok) {
+    linkActivitiesToSessions(addDays(today, -7), today);
+    refreshWeek(weekStart, today);
+    adjustToday(today);
+    publishWidget();
+    void backfillRecentGarminFits(3);
+  }
+  return result;
 }

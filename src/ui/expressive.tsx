@@ -21,7 +21,7 @@ import Animated, {
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { EXPRESSIVE_FAST_SPRING, EXPRESSIVE_GENTLE_SPRING, EXPRESSIVE_SPRING, M3Pressable } from './motion';
-import { colors, font, radius, space, themedStyles } from './theme';
+import { colors, font, radius, space, themedStyles, typeface } from './theme';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -93,7 +93,7 @@ export function ScallopBadge({
             style={{
               color: textColor,
               fontSize: Math.round(size * 0.35),
-              fontWeight: '800',
+              ...typeface('metric'),
               fontVariant: ['tabular-nums'],
             }}
             numberOfLines={1}
@@ -537,19 +537,19 @@ const styles = themedStyles(() => ({
   ringValue: {
     color: colors.onSurface,
     fontSize: font.large + 2,
-    fontWeight: '800',
+    ...typeface('metric'),
     fontVariant: ['tabular-nums'],
   },
   ringSub: {
     color: colors.onSurfaceVariant,
     fontSize: 11,
-    fontWeight: '500',
+    ...typeface('body'),
     fontVariant: ['tabular-nums'],
   },
   ringLabel: {
     color: colors.onSurfaceVariant,
     fontSize: font.small,
-    fontWeight: '600',
+    ...typeface('bodyMedium'),
     marginTop: 6,
   },
   connectedRow: {
@@ -577,11 +577,11 @@ const styles = themedStyles(() => ({
   },
   connectedTextCompact: {
     fontSize: font.small,
-    fontWeight: '600',
+    ...typeface('bodyMedium'),
   },
   connectedTextLarge: {
     fontSize: font.title - 2,
-    fontWeight: '700',
+    ...typeface('heading'),
     fontVariant: ['tabular-nums'],
   },
   splitWrap: {
@@ -621,7 +621,7 @@ const styles = themedStyles(() => ({
   },
   splitLabel: {
     fontSize: font.body + 1,
-    fontWeight: '700',
+    ...typeface('bodyBold'),
   },
   splitChevron: {
     fontSize: 18,

@@ -1,6 +1,7 @@
 import type { ActivityType } from '@/db/schema';
 import type { BestEfforts } from '@/domain/bestTimes';
 import type { DateKey } from '@/domain/dates';
+import type { ActivityFitDetail } from '@/domain/fit/types';
 
 /** Everything a data source can hand back for a time range. Epoch ms throughout. */
 export interface SourceActivity {
@@ -15,6 +16,8 @@ export interface SourceActivity {
   activeKcal: number | null;
   /** Fastest times inside a run. Left out by sources that don't have them. */
   bestEfforts?: BestEfforts | null;
+  /** HR zones, elevation, cadence, power, training effect, laps and series when available. */
+  fitDetail?: ActivityFitDetail | null;
 }
 
 export interface SourceSleep {

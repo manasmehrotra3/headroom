@@ -13,7 +13,7 @@ import { SESSION_TYPES } from '@/domain/schedule';
 import { weightTrend } from '@/domain/weightTrend';
 
 import { db } from '../client';
-import { bodyMeasurements, favorites, foodLogs, foodServings, foods, mealPlanItems, nutritionTargets, plannedSessions, recipeIngredients, recipes, settings as settingsTable } from '../schema';
+import { bodyMeasurements, favorites, foodLogs, foodServings, foods, groceryChecks, mealPlanItems, nutritionTargets, plannedSessions, recipeIngredients, recipes, settings as settingsTable } from '../schema';
 import { loadProfile } from './profileRepo';
 
 export type FoodRow = typeof foods.$inferSelect;
@@ -448,6 +448,26 @@ export function groceryFor(weekStart: DateKey): GroceryLine[] {
   const grocery: Record<string, { item: string; qty: number; unit: string }[]> = {};
   for (const f of db.select().from(foods).where(eq(foods.isDish, true)).all()) grocery[f.id] = f.grocery;
   return groceryList(meals, dishes, grocery);
+}
+
+/** Persists a grocery item's checked state for a specific week. */
+export function setGroceryCheck(weekStart: DateKey, itemKey: string, checked: boolean): void {
+  if (!checked) {
+    db.delete(groceryChecks).where(and(eq(groceryChecks.weekStart, weekStart), eq(groceryChecks.itemKey, itemKey))).run();
+    return;
+  }
+  db.insert(groceryChecks)
+    .values({ weekStart, itemKey, checked: true, updatedAt: new Date() })
+    .onConflictDoUpdate({
+      target: [groceryChecks.weekStart, groceryChecks.itemKey],
+      set: { checked: true, updatedAt: new Date() },
+    })
+    .run();
+}
+
+/** Clears all checked grocery boxes for a week. */
+export function clearGroceryChecks(weekStart: DateKey): void {
+  db.delete(groceryChecks).where(eq(groceryChecks.weekStart, weekStart)).run();
 }
 
 /** Logs a planned meal as eaten, at its planned portion. */

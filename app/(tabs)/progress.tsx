@@ -65,6 +65,7 @@ export default function ProgressTab() {
 
       <SectionLabel>More</SectionLabel>
       <RowGroup>
+        <RowLink label="Race predictor" onPress={() => router.push('/progress/predictor')} />
         <RowLink label="Log a weigh-in" onPress={() => router.push('/progress/weight')} />
         <RowLink label="Run history" onPress={() => router.push('/insights/runs')} />
         <RowLink label="Progress photos" onPress={() => router.push('/edit/photos')} />

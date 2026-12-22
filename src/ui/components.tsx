@@ -7,6 +7,7 @@ import { Children, cloneElement, isValidElement, useState, type ReactElement, ty
 import {
   KeyboardAvoidingView,
   Platform,
+  RefreshControl,
   ScrollView,
   Text,
   TextInput,
@@ -22,7 +23,7 @@ import { segmentedCorners } from './expressive';
 import { GradientBackdrop } from './GradientBackdrop';
 import { CheckIcon } from './icons';
 import { M3_LAYOUT, M3Pressable } from './motion';
-import { colors, font, radius, space, TAP_MIN, themedStyles } from './theme';
+import { colors, font, radius, space, TAP_MIN, themedStyles, typeface } from './theme';
 
 /** Room left under the last card on a tab screen so the Floating Toolbar never covers it. */
 export const TAB_BAR_CLEARANCE = 124;
@@ -36,6 +37,8 @@ export function Screen({
   edges = ['top'],
   bottomInset = false,
   scroll = true,
+  refreshing,
+  onRefresh,
 }: {
   children: ReactNode;
   /** Pinned to the bottom, within thumb reach (e.g. a Next button). */
@@ -44,6 +47,8 @@ export function Screen({
   /** Tab screens: leave room for the floating toolbar. */
   bottomInset?: boolean;
   scroll?: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }) {
   const ios = Platform.OS === 'ios';
   const liftForKeyboard = ios && Boolean(footer);
@@ -59,6 +64,17 @@ export function Screen({
               keyboardShouldPersistTaps="handled"
               automaticallyAdjustKeyboardInsets={ios && !liftForKeyboard}
               showsVerticalScrollIndicator={false}
+              refreshControl={
+                onRefresh ? (
+                  <RefreshControl
+                    refreshing={Boolean(refreshing)}
+                    onRefresh={onRefresh}
+                    tintColor={colors.primary}
+                    colors={[colors.primary]}
+                    progressBackgroundColor={colors.surfaceHigh}
+                  />
+                ) : undefined
+              }
             >
               {children}
             </ScrollView>
@@ -387,19 +403,19 @@ export const styles = themedStyles(() => ({
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
   },
-  title: { color: colors.onSurface, fontSize: font.title + 2, fontWeight: '800', letterSpacing: -0.3 },
+  title: { color: colors.onSurface, fontSize: font.title + 2, ...typeface('display'), letterSpacing: -0.3 },
   sectionLabel: {
     color: colors.primary,
     fontSize: font.caption + 1,
-    fontWeight: '700',
+    ...typeface('label'),
     textTransform: 'uppercase',
     letterSpacing: 0.9,
     marginTop: space.lg,
     marginBottom: space.sm,
     paddingHorizontal: space.xs,
   },
-  body: { color: colors.onSurface, fontSize: font.body, lineHeight: 22 },
-  dim: { color: colors.onSurfaceVariant, fontSize: font.body, lineHeight: 22 },
+  body: { color: colors.onSurface, fontSize: font.body, ...typeface('body'), lineHeight: 22 },
+  dim: { color: colors.onSurfaceVariant, fontSize: font.body, ...typeface('body'), lineHeight: 22 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.xl,
@@ -417,7 +433,7 @@ export const styles = themedStyles(() => ({
   buttonPrimary: { backgroundColor: colors.primary },
   buttonTonal: { backgroundColor: colors.secondaryContainer },
   buttonDanger: { backgroundColor: colors.errorContainer },
-  buttonLabel: { color: colors.onSurface, fontSize: font.body + 1, fontWeight: '700' },
+  buttonLabel: { color: colors.onSurface, fontSize: font.body + 1, ...typeface('bodyBold') },
   rowGroup: { gap: 3, marginBottom: space.sm },
   row: {
     minHeight: TAP_MIN + 2,
@@ -437,7 +453,7 @@ export const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowLabel: { flex: 1, fontWeight: '600' },
+  rowLabel: { flex: 1, ...typeface('bodyMedium') },
   rowRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
   rowValueChip: {
     backgroundColor: colors.secondaryContainer,
@@ -446,8 +462,8 @@ export const styles = themedStyles(() => ({
     borderRadius: radius.pill,
     maxWidth: 160,
   },
-  rowValueText: { color: colors.onSecondaryContainer, fontSize: font.small - 1, fontWeight: '600' },
-  rowChevron: { color: colors.onSurfaceVariant, fontSize: 18, fontWeight: '500' },
+  rowValueText: { color: colors.onSecondaryContainer, fontSize: font.small - 1, ...typeface('bodyMedium') },
+  rowChevron: { color: colors.onSurfaceVariant, fontSize: 18, ...typeface('bodyMedium') },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: {
     minHeight: 44,
@@ -460,8 +476,8 @@ export const styles = themedStyles(() => ({
     justifyContent: 'center',
   },
   chipOn: { backgroundColor: colors.primary },
-  chipLabel: { color: colors.onSurface, fontSize: font.body, fontWeight: '500' },
-  fieldLabel: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '600', marginBottom: 6, paddingHorizontal: 2 },
+  chipLabel: { color: colors.onSurface, fontSize: font.body, ...typeface('bodyMedium') },
+  fieldLabel: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyMedium'), marginBottom: 6, paddingHorizontal: 2 },
   input: {
     minHeight: TAP_MIN,
     borderRadius: radius.md,
@@ -470,7 +486,7 @@ export const styles = themedStyles(() => ({
     backgroundColor: colors.surfaceLow,
     color: colors.onSurface,
     fontSize: font.large,
-    fontWeight: '600',
+    ...typeface('bodyMedium'),
     paddingHorizontal: space.lg,
   },
   inputFocused: {
@@ -492,13 +508,13 @@ export const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepperSign: { color: colors.onSurface, fontSize: 26, fontWeight: '600', lineHeight: 28 },
+  stepperSign: { color: colors.onSurface, fontSize: 26, ...typeface('bodyMedium'), lineHeight: 28 },
   stepperValue: {
     flex: 1,
     textAlign: 'center',
     color: colors.onSurface,
     fontSize: font.title,
-    fontWeight: '800',
+    ...typeface('metric'),
     fontVariant: ['tabular-nums'],
   },
   errorBox: {

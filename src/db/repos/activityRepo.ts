@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 
 import { TUNABLES } from '@/config/tunables';
 import { addDays, toDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { mergeFitDetail } from '@/domain/fit/types';
 import { sessionRpeLoad } from '@/domain/load';
 
 import { db } from '../client';
@@ -25,11 +26,15 @@ export function upsertActivity(input: Omit<NewActivity, 'srpeLoad' | 'date' | 'd
   if (input.externalId) {
     const existing = db.select().from(activities).where(eq(activities.externalId, input.externalId)).get();
     if (existing) {
-      // Keep a rating the user entered by hand; refresh everything else from the source.
+      // Keep a rating the user entered by hand and merge FIT/summary telemetry cleanly.
       const keepRpe = !existing.rpeEstimated && existing.rpe !== null;
-      const merged = keepRpe
-        ? { ...row, rpe: existing.rpe, rpeEstimated: false, srpeLoad: sessionRpeLoad(existing.rpe!, durationSec) }
-        : row;
+      const mergedFit = mergeFitDetail(existing.fitDetail, row.fitDetail);
+      const merged = {
+        ...row,
+        fitDetail: mergedFit,
+        ...(existing.bestEfforts && !row.bestEfforts ? { bestEfforts: existing.bestEfforts } : {}),
+        ...(keepRpe ? { rpe: existing.rpe, rpeEstimated: false, srpeLoad: sessionRpeLoad(existing.rpe!, durationSec) } : {}),
+      };
       db.update(activities).set(merged).where(eq(activities.id, existing.id)).run();
       return existing.id;
     }

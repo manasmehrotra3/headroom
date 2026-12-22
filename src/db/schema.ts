@@ -7,6 +7,7 @@
  * Relative imports only: drizzle-kit reads this file outside of Metro.
  */
 import type { BestEfforts } from '../domain/bestTimes';
+import type { ActivityFitDetail } from '../domain/fit/types';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 import type { BodyArea } from '../domain/bodyAreas';
@@ -58,6 +59,10 @@ export const settings = sqliteTable('settings', {
   cookOnce: integer('cook_once', { mode: 'boolean' }).notNull().default(false),
   /** Which palette to paint: `system` follows the phone's light/dark setting. */
   themeMode: text('theme_mode', { enum: ['system', 'light', 'dark'] }).notNull().default('dark'),
+  /** Curated Material You tonal color palette. */
+  themePalette: text('theme_palette', { enum: ['ocean', 'forest', 'terracotta', 'iris', 'graphite'] }).notNull().default('ocean'),
+  /** Curated display + body typography pairing. */
+  fontPair: text('font_pair', { enum: ['system', 'expressive', 'editorial', 'athletic'] }).notNull().default('system'),
   /** Let the next A race reshape the weekly template (long ride / long run days). */
   useRaceTemplate: integer('use_race_template', { mode: 'boolean' }).notNull().default(true),
 });
@@ -172,6 +177,8 @@ export const activities = sqliteTable(
     activeKcal: real('active_kcal'),
     /** Fastest mile, 5K and so on inside a run, in seconds. Garmin direct only; null = never sent. */
     bestEfforts: text('best_efforts', { mode: 'json' }).$type<BestEfforts>(),
+    /** Laps, elevation, cadence, power, HR zones and downsampled series parsed from a Garmin FIT file. */
+    fitDetail: text('fit_detail', { mode: 'json' }).$type<ActivityFitDetail | null>(),
     /** Session RPE 1-10. */
     rpe: real('rpe'),
     /** True while the RPE is estimated from heart rate rather than entered. */
@@ -430,4 +437,17 @@ export const mealPlanItems = sqliteTable(
     pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [index('meal_plan_week_idx').on(table.weekStart), uniqueIndex('meal_plan_date_slot').on(table.date, table.slot)],
+);
+
+/** Persisted checked state for weekly grocery list items, keyed by normalized "item|unit". */
+export const groceryChecks = sqliteTable(
+  'grocery_checks',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    weekStart: text('week_start').notNull(),
+    itemKey: text('item_key').notNull(),
+    checked: integer('checked', { mode: 'boolean' }).notNull().default(true),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [index('grocery_checks_week_idx').on(table.weekStart), uniqueIndex('grocery_checks_week_item').on(table.weekStart, table.itemKey)],
 );

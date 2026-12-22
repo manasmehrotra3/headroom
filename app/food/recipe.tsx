@@ -5,8 +5,9 @@ import { Text, TextInput, View } from 'react-native';
 import { createRecipe, per100, searchFoods, type FoodRow } from '@/db/repos/nutritionRepo';
 import { recipeMacros } from '@/domain/nutrition/recipe';
 import { MEAL_SLOT_LABELS, type MealSlot } from '@/domain/nutrition/types';
-import { Body, Button, Chips, Field, RowLink, Screen, SectionLabel, Stepper, Title } from '@/ui/components';
-import { colors, font, radius, space } from '@/ui/theme';
+import { Button, Card, Chips, ErrorList, Field, RowGroup, RowLink, Screen, SectionLabel, Stepper, Title } from '@/ui/components';
+import { hapticSuccess } from '@/ui/motion';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const SLOT_OPTIONS = (Object.keys(MEAL_SLOT_LABELS) as MealSlot[]).map((id) => ({ id, label: MEAL_SLOT_LABELS[id] }));
 
@@ -29,6 +30,7 @@ export default function RecipeScreen() {
     setErrors(problems);
     if (problems.length) return;
     createRecipe({ name: name.trim(), servings, ingredients: ingredients.map((i) => ({ foodId: i.food.id, grams: i.grams })), slots });
+    hapticSuccess();
     router.back();
   };
 
@@ -37,11 +39,7 @@ export default function RecipeScreen() {
       <Stack.Screen options={{ title: 'New recipe' }} />
       <Screen edges={['bottom']} footer={<Button label="Save recipe" onPress={save} />}>
         <Title subtitle="Raw ingredient weights. Macros per serving are computed from IFCT values.">Custom recipe</Title>
-        {errors.map((e) => (
-          <Text key={e} style={{ color: colors.danger, fontSize: font.body }}>
-            {e}
-          </Text>
-        ))}
+        <ErrorList errors={errors} />
         <Field label="Name" placeholder="e.g. Mum's rajma" value={name} onChangeText={setName} />
         <Stepper label="Servings the recipe makes" value={servings} step={1} min={1} max={20} format={(v) => String(v)} onChange={setServings} />
         <SectionLabel>Which meals can it be planned for? (optional)</SectionLabel>
@@ -65,25 +63,68 @@ export default function RecipeScreen() {
           value={query}
           onChangeText={setQuery}
           placeholder="Add ingredient: paneer, onion, oil…"
-          placeholderTextColor={colors.textDim}
-          style={{ minHeight: 52, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, color: colors.text, paddingHorizontal: space.md, fontSize: font.body }}
+          placeholderTextColor={colors.outline}
+          style={styles.search}
         />
-        {results.map((f) => (
-          <RowLink
-            key={f.id}
-            label={f.name}
-            onPress={() => {
-              setIngredients((cur) => [...cur, { food: f, grams: 100 }]);
-              setQuery('');
-            }}
-          />
-        ))}
+        {results.length > 0 ? (
+          <RowGroup>
+            {results.map((f) => (
+              <RowLink
+                key={f.id}
+                label={f.name}
+                value={`${Math.round(f.kcal100)} kcal`}
+                onPress={() => {
+                  setIngredients((cur) => [...cur, { food: f, grams: 100 }]);
+                  setQuery('');
+                }}
+              />
+            ))}
+          </RowGroup>
+        ) : null}
 
         <SectionLabel>Per serving</SectionLabel>
-        <Body>
-          {Math.round(macros.perServing.kcal)} kcal · P {Math.round(macros.perServing.proteinG)} g · C {Math.round(macros.perServing.carbsG)} g · F {Math.round(macros.perServing.fatG)} g · ≈{Math.round(macros.servingGrams)} g
-        </Body>
+        <Card tone="primary">
+          <View style={styles.macroRow}>
+            <View style={styles.macroCol}>
+              <Text style={styles.macroVal}>{Math.round(macros.perServing.kcal)}</Text>
+              <Text style={styles.macroUnit}>kcal</Text>
+            </View>
+            <View style={styles.macroCol}>
+              <Text style={styles.macroVal}>{Math.round(macros.perServing.proteinG)}g</Text>
+              <Text style={styles.macroUnit}>protein</Text>
+            </View>
+            <View style={styles.macroCol}>
+              <Text style={styles.macroVal}>{Math.round(macros.perServing.carbsG)}g</Text>
+              <Text style={styles.macroUnit}>carbs</Text>
+            </View>
+            <View style={styles.macroCol}>
+              <Text style={styles.macroVal}>{Math.round(macros.perServing.fatG)}g</Text>
+              <Text style={styles.macroUnit}>fat</Text>
+            </View>
+          </View>
+          <Text style={styles.servingNote}>≈ {Math.round(macros.servingGrams)} g per serving</Text>
+        </Card>
       </Screen>
     </>
   );
 }
+
+const styles = themedStyles(() => ({
+  search: {
+    minHeight: 54,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceLow,
+    color: colors.onSurface,
+    paddingHorizontal: space.lg,
+    fontSize: font.body,
+    ...typeface('bodyMedium'),
+    marginBottom: space.md,
+  },
+  macroRow: { flexDirection: 'row' },
+  macroCol: { flex: 1, alignItems: 'center', gap: 2 },
+  macroVal: { color: colors.onPrimaryContainer, fontSize: font.large, ...typeface('metric'), fontVariant: ['tabular-nums'] },
+  macroUnit: { color: colors.onPrimaryContainer, opacity: 0.8, fontSize: font.caption, ...typeface('bodyMedium') },
+  servingNote: { color: colors.onPrimaryContainer, opacity: 0.8, fontSize: font.small, ...typeface('body'), textAlign: 'center' },
+}));

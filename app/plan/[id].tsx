@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { TUNABLES } from '@/config/tunables';
 import { db } from '@/db/client';
@@ -16,9 +16,12 @@ import { estimateSessionSec } from '@/domain/strength/sessionTime';
 import { plannedSets } from '@/domain/strength/workoutBuilder';
 import { lengthsOf } from '@/domain/swimming/workouts';
 import { beginWorkout, previewWorkout, templateName } from '@/features/workout/startWorkout';
-import { Body, Button, Card, Screen, SectionLabel, Title } from '@/ui/components';
+import { Chip } from '@/ui/cards';
+import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel, Title } from '@/ui/components';
+import { segmentedCorners } from '@/ui/expressive';
 import { formatLb, formatLongDate } from '@/ui/format';
-import { colors, font, space, themedStyles } from '@/ui/theme';
+import { M3Enter, M3Pressable } from '@/ui/motion';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const STATUS_NOTE: Partial<Record<string, string>> = {
   done: 'Done.',
@@ -28,11 +31,7 @@ const STATUS_NOTE: Partial<Record<string, string>> = {
   dropped: "Dropped: it didn't fit anywhere without breaking a rule.",
 };
 
-/**
- * The whole plan for one day, read only: what was scheduled, why it looks like this, and the
- * full structure. Runs and rides have their own screens; this covers strength, mobility,
- * swims, tennis and rest days.
- */
+/** Full plan for one day in Material 3 Expressive: strength, mobility, swims, tennis, or rest. */
 export default function PlanDayScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sessionId = Number(id);
@@ -54,7 +53,6 @@ export default function PlanDayScreen() {
   const detail = row?.detail as unknown as SessionDetail | undefined;
   const isStrength = detail?.kind === 'strength' || detail?.kind === 'mobility';
 
-  // Built with today's equipment and pain areas, exactly as Start would build it.
   const built = useMemo(() => (row && isStrength ? previewWorkout(row.sessionType, row.variant) : null), [row?.sessionType, row?.variant, isStrength]);
   const suggestions = useMemo(
     () =>
@@ -71,7 +69,7 @@ export default function PlanDayScreen() {
   if (!row || !detail) {
     return (
       <Screen edges={['bottom']}>
-        <Body dim>That day isn't in the plan any more.</Body>
+        <Body dim>That day isn&apos;t in the plan any more.</Body>
       </Screen>
     );
   }
@@ -96,135 +94,166 @@ export default function PlanDayScreen() {
     <>
       <Stack.Screen options={{ title: heading }} />
       <Screen edges={['bottom']}>
-        <Title subtitle={subtitle}>{heading}</Title>
-        {row.status !== 'planned' ? <Body>{STATUS_NOTE[row.status]}</Body> : null}
-        {row.reason ? <Body dim>{row.reason}</Body> : null}
+        <M3Enter index={0}>
+          <Title subtitle={subtitle}>{heading}</Title>
+          {row.status !== 'planned' ? (
+            <View style={{ marginBottom: space.sm }}>
+              <Chip label={STATUS_NOTE[row.status] ?? row.status} tone={row.status === 'done' ? 'accent' : 'neutral'} />
+            </View>
+          ) : null}
+          {row.reason ? (
+            <Card tone="low">
+              <Body dim>{row.reason}</Body>
+            </Card>
+          ) : null}
+        </M3Enter>
 
         {isStrength && built ? (
-          <>
+          <M3Enter index={1}>
             <SectionLabel>
               {built.exercises.length} exercises · {plannedSets(built.exercises)} sets
             </SectionLabel>
-            {built.exercises.map((e, i) => {
-              const suggestion = suggestions[i];
-              const unit = e.exercise.loadType === 'time' ? 's' : 'reps';
-              // A fixed prescription (10 reps, not 8-12) reads better as one number.
-              const range = e.reps[0] === e.reps[1] ? `${e.reps[0]}` : `${e.reps[0]}–${e.reps[1]}`;
-              return (
-                <Pressable key={e.exercise.id} onPress={() => router.push(`/exercises/${e.exercise.id}`)}>
-                  <Card>
+            <View style={styles.segStack}>
+              {built.exercises.map((e, i) => {
+                const suggestion = suggestions[i];
+                const unit = e.exercise.loadType === 'time' ? 's' : 'reps';
+                const range = e.reps[0] === e.reps[1] ? `${e.reps[0]}` : `${e.reps[0]}–${e.reps[1]}`;
+                return (
+                  <M3Pressable
+                    key={e.exercise.id}
+                    onPress={() => router.push(`/exercises/${e.exercise.id}`)}
+                    haptic="tap"
+                    scaleTo={0.985}
+                    style={[styles.tile, segmentedCorners(i === 0, i === built.exercises.length - 1)]}
+                  >
                     <View style={styles.row}>
                       <Text style={styles.name} numberOfLines={2}>
                         {i + 1}. {e.exercise.name}
                       </Text>
-                      <Text style={styles.sets}>
-                        {e.sets} × {range} {unit}
-                      </Text>
+                      <View style={styles.setBadge}>
+                        <Text style={styles.sets}>
+                          {e.sets} × {range} {unit}
+                        </Text>
+                      </View>
                     </View>
-                    <Body dim>
+                    <Text style={styles.meta}>
                       {e.exercise.station} · rest {e.restSec}s{suggestion?.weightKg ? ` · suggested ${formatLb(suggestion.weightKg, 0)}` : ''}
-                    </Body>
+                    </Text>
                     {suggestion?.weightKg ? <Text style={styles.suggestion}>{suggestion.reason}</Text> : null}
                     {e.swapReason ? <Text style={styles.swap}>{e.swapReason}</Text> : null}
-                  </Card>
-                </Pressable>
-              );
-            })}
-            {built.notes.map((note, i) => (
-              <Body key={i} dim>
-                • {note}
-              </Body>
-            ))}
-            {estimateMin ? <Body dim>About {estimateMin} min including the warm-up, counting the top of every rep range.</Body> : null}
-            <Body dim>Tap an exercise for the setup, cues and alternatives. Weights are rebuilt from your last sessions when you press Start.</Body>
-          </>
+                  </M3Pressable>
+                );
+              })}
+            </View>
+            {built.notes.length > 0 || estimateMin ? (
+              <Card tone="low">
+                {built.notes.map((note, i) => (
+                  <Body key={i} dim>
+                    • {note}
+                  </Body>
+                ))}
+                {estimateMin ? <Body dim>About {estimateMin} min including the warm-up, counting the top of every rep range.</Body> : null}
+                <Body dim>Tap an exercise for setup, cues and alternatives. Weights rebuild from your last sessions when you press Start.</Body>
+              </Card>
+            ) : null}
+          </M3Enter>
         ) : null}
 
         {detail.kind === 'swim' ? (
-          <>
+          <M3Enter index={1}>
             <SectionLabel>
               {detail.totalM.toLocaleString('en-US')} m · {TUNABLES.swim.poolLengthM} m pool
             </SectionLabel>
-            {detail.steps.map((step, i) => {
-              const lengths = lengthsOf(step.distanceM);
-              return (
-                <Card key={i}>
-                  <View style={styles.row}>
-                    <Text style={styles.name}>
-                      {i + 1}. {step.label}
+            <View style={styles.segStack}>
+              {detail.steps.map((step, i) => {
+                const lengths = lengthsOf(step.distanceM);
+                return (
+                  <View key={i} style={[styles.tile, segmentedCorners(i === 0, i === detail.steps.length - 1)]}>
+                    <View style={styles.row}>
+                      <Text style={styles.name}>
+                        {i + 1}. {step.label}
+                      </Text>
+                      <View style={styles.setBadge}>
+                        <Text style={styles.sets}>
+                          {step.reps} × {step.distanceM} m
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.meta}>
+                      {lengths === 1 ? 'one length each' : `${lengths} lengths each`} · rest {step.rest}
                     </Text>
-                    <Text style={styles.sets}>
-                      {step.reps} × {step.distanceM} m
-                    </Text>
+                    <Text style={styles.suggestion}>{step.note}</Text>
                   </View>
-                  <Body dim>
-                    {lengths === 1 ? 'one length each' : `${lengths} lengths each`} · rest {step.rest}
-                  </Body>
-                  <Body dim>{step.note}</Body>
-                </Card>
-              );
-            })}
-            <Body dim>
-              Record it on the watch as a pool swim with the pool set to {TUNABLES.swim.poolLengthM} m. It syncs on its own and ticks this session off. If the distance feels like too
-              much, stop early: finishing with a good stroke matters more than the total.
-            </Body>
-          </>
+                );
+              })}
+            </View>
+            <Card tone="low">
+              <Body dim>
+                Record it on the watch as a pool swim with the pool set to {TUNABLES.swim.poolLengthM} m. It syncs on its own and ticks this session off.
+              </Body>
+            </Card>
+          </M3Enter>
         ) : null}
 
         {detail.kind === 'tennis' ? (
-          <>
+          <M3Enter index={1}>
             <SectionLabel>The session</SectionLabel>
             <Card>
               <Body>{row.targetMin} min of tennis.</Body>
-              <Body dim>It syncs from the watch on its own if you record it. If you don't, log it by hand so the week's load stays right.</Body>
+              <Body dim>It syncs from the watch on its own if you record it. If you don&apos;t, log it by hand so the week&apos;s load stays right.</Body>
             </Card>
-          </>
+          </M3Enter>
         ) : null}
 
         {detail.kind === 'rest' ? (
-          <>
+          <M3Enter index={1}>
             <SectionLabel>The session</SectionLabel>
-            <Card>
+            <Card tone="low">
               <Body>Nothing scheduled.</Body>
               <Body dim>Walking, stretching and an early night all count. A rest day is what makes the rest of the week work.</Body>
             </Card>
-          </>
+          </M3Enter>
         ) : null}
 
         {row.addOn ? (
-          <Card style={{ borderColor: colors.info }}>
-            <Text style={styles.name}>Core & hips add-on: {TUNABLES.plan.addOnMin} min</Text>
-            <Body dim>There's room under the {TUNABLES.schedule.dailyCapMin}-minute cap for it. Start it after the main session.</Body>
-          </Card>
+          <M3Enter index={2}>
+            <Card tone="tertiary">
+              <Text style={styles.tertiaryTitle}>Core & hips add-on: {TUNABLES.plan.addOnMin} min</Text>
+              <Text style={styles.tertiarySub}>There&apos;s room under the {TUNABLES.schedule.dailyCapMin}-minute cap for it. Start it after the main session.</Text>
+            </Card>
+          </M3Enter>
         ) : null}
 
         {activityRows.length > 0 ? (
-          <>
+          <M3Enter index={3}>
             <SectionLabel>What you actually did</SectionLabel>
-            {activityRows.map((a) => (
-              <Card key={a.id}>
-                <Body>
-                  {a.title ?? a.type} · {Math.round(a.durationSec / 60)} min
-                  {a.avgHr ? ` · avg HR ${a.avgHr}` : ''}
-                </Body>
-              </Card>
-            ))}
-          </>
+            <RowGroup>
+              {activityRows.map((a) => (
+                <RowLink
+                  key={a.id}
+                  label={a.title ?? a.type}
+                  value={`${Math.round(a.durationSec / 60)} min${a.avgHr ? ` · ${a.avgHr} bpm` : ''}`}
+                  onPress={() => router.push(`/activity/${a.id}`)}
+                />
+              ))}
+            </RowGroup>
+          </M3Enter>
         ) : null}
 
         {changeRows.length > 0 ? (
-          <>
+          <M3Enter index={4}>
             <SectionLabel>Why this day looks like this</SectionLabel>
-            {[...changeRows]
-              .reverse()
-              // One line per rule: the newest reason replaces the ones it superseded.
-              .filter((c, i, all) => all.findIndex((other) => other.ruleId === c.ruleId) === i)
-              .map((c) => (
-                <Body key={c.id} dim>
-                  • {c.reason}
-                </Body>
-              ))}
-          </>
+            <Card tone="low">
+              {[...changeRows]
+                .reverse()
+                .filter((c, i, all) => all.findIndex((other) => other.date === c.date && other.ruleId === c.ruleId) === i)
+                .map((c) => (
+                  <Body key={c.id} dim>
+                    • {c.reason}
+                  </Body>
+                ))}
+            </Card>
+          </M3Enter>
         ) : null}
 
         {workout ? (
@@ -251,9 +280,15 @@ export default function PlanDayScreen() {
 }
 
 const styles = themedStyles(() => ({
-  row: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
-  name: { color: colors.text, fontSize: font.body, fontWeight: '600', flexShrink: 1 },
-  sets: { color: colors.accent, fontSize: font.body, fontWeight: '600' },
-  suggestion: { color: colors.textDim, fontSize: font.small },
-  swap: { color: colors.info, fontSize: font.small },
+  segStack: { gap: 3, marginBottom: space.md },
+  tile: { backgroundColor: colors.surface, paddingHorizontal: space.lg, paddingVertical: space.md, gap: 4 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
+  name: { color: colors.onSurface, fontSize: font.body, ...typeface('heading'), flexShrink: 1 },
+  setBadge: { backgroundColor: colors.primaryContainer, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
+  sets: { color: colors.onPrimaryContainer, fontSize: font.small, ...typeface('bodyBold'), fontVariant: ['tabular-nums'] },
+  meta: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body') },
+  suggestion: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body') },
+  swap: { color: colors.tertiary, fontSize: font.small - 1, ...typeface('bodyMedium') },
+  tertiaryTitle: { color: colors.onTertiaryContainer, fontSize: font.body, ...typeface('heading') },
+  tertiarySub: { color: colors.onTertiaryContainer, opacity: 0.85, fontSize: font.small, ...typeface('body') },
 }));

@@ -68,3 +68,15 @@ export function recentRides(limit = 20): { distanceM: number | null; durationSec
     .slice(-limit)
     .map((a) => ({ distanceM: a.distanceM, durationSec: a.durationSec }));
 }
+
+/** Recent swims, for the swim-pace estimate used in triathlon race predictions. */
+export function recentSwims(limit = 20): { distanceM: number | null; durationSec: number }[] {
+  return db
+    .select()
+    .from(activities)
+    .where(eq(activities.type, 'swim'))
+    .all()
+    .filter((a) => a.duplicateOf === null)
+    .slice(-limit)
+    .map((a) => ({ distanceM: a.distanceM, durationSec: a.durationSec }));
+}

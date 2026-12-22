@@ -7,7 +7,7 @@ import { loadAvailableEquipment } from '@/db/repos/profileRepo';
 import type { Exercise, ExerciseCategory } from '@/domain/strength/types';
 import { isAvailable } from '@/domain/strength/workoutBuilder';
 import { Chips, RowLink, Screen, SCREEN_PADDING } from '@/ui/components';
-import { colors, font, radius, space } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const CATEGORIES: { id: ExerciseCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -24,7 +24,7 @@ function matches(e: Exercise, category: ExerciseCategory | 'all', needle: string
   return e.name.toLowerCase().includes(needle) || e.muscles.join(' ').toLowerCase().includes(needle);
 }
 
-/** All 100-odd exercises, searchable. A FlatList because every row is a tappable card. */
+/** All exercises, searchable, rendered with M3 Expressive segmented rows. */
 export default function ExerciseLibrary() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ExerciseCategory | 'all'>('all');
@@ -36,10 +36,17 @@ export default function ExerciseLibrary() {
   }, [query, category]);
 
   const renderItem = useCallback(
-    ({ item }: { item: Exercise }) => (
-      <RowLink label={item.name} value={isAvailable(item, available) ? item.muscles[0] : 'needs equipment you unticked'} onPress={() => router.push(`/exercises/${item.id}`)} />
+    ({ item, index }: { item: Exercise; index: number }) => (
+      <RowLink
+        label={item.name}
+        value={isAvailable(item, available) ? item.muscles[0] : 'needs equipment'}
+        grouped
+        first={index === 0}
+        last={index === shown.length - 1}
+        onPress={() => router.push(`/exercises/${item.id}`)}
+      />
     ),
-    [available],
+    [available, shown.length],
   );
 
   return (
@@ -50,6 +57,7 @@ export default function ExerciseLibrary() {
           data={shown}
           keyExtractor={(e) => e.id}
           renderItem={renderItem}
+          ItemSeparatorComponent={() => <View style={{ height: 3 }} />}
           contentContainerStyle={SCREEN_PADDING}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
@@ -58,27 +66,34 @@ export default function ExerciseLibrary() {
                 value={query}
                 onChangeText={setQuery}
                 placeholder="Search by name or muscle"
-                placeholderTextColor={colors.textDim}
-                style={{
-                  minHeight: 52,
-                  borderRadius: radius.md,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  color: colors.text,
-                  paddingHorizontal: space.md,
-                  fontSize: font.body,
-                  marginBottom: space.md,
-                }}
+                placeholderTextColor={colors.outline}
+                style={styles.search}
               />
               <Chips options={CATEGORIES} selected={[category]} onToggle={setCategory} />
               <View style={{ height: space.md }} />
             </>
           }
           ListFooterComponent={
-            <Text style={{ color: colors.textDim, fontSize: font.small, marginTop: space.md }}>{shown.length} exercises. Frames from free-exercise-db (public domain).</Text>
+            <Text style={styles.footer}>{shown.length} exercises. Frames from free-exercise-db (public domain).</Text>
           }
         />
       </Screen>
     </>
   );
 }
+
+const styles = themedStyles(() => ({
+  search: {
+    minHeight: 54,
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surfaceLow,
+    color: colors.onSurface,
+    paddingHorizontal: space.lg,
+    fontSize: font.body,
+    ...typeface('bodyMedium'),
+    marginBottom: space.md,
+  },
+  footer: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), marginTop: space.md },
+}));

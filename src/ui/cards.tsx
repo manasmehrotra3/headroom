@@ -19,7 +19,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { AnimatedLinearBar, ConnectedButtonGroup, ScallopBadge, segmentedCorners } from './expressive';
 import { InfoIcon } from './icons';
 import { EXPRESSIVE_SPRING, M3_LAYOUT, M3Pressable } from './motion';
-import { colors, font, radius, space, themedStyles } from './theme';
+import { colors, font, radius, space, themedStyles, typeface } from './theme';
 
 export type Tone = 'neutral' | 'accent' | 'tertiary' | 'warning' | 'danger';
 
@@ -297,6 +297,7 @@ export function ListRow({
         {value ? <Text style={[styles.rowValue, highlight && { color: colors.onPrimaryContainer }]}>{value}</Text> : null}
         {caption ? <Text style={[styles.rowCaption, { color: captionColor }]}>{caption}</Text> : null}
       </View>
+      {onPress ? <Text style={[styles.rowChevron, highlight && { color: colors.onPrimaryContainer }]}>›</Text> : null}
     </>
   );
 
@@ -337,7 +338,7 @@ const styles = themedStyles(() => ({
     paddingVertical: 4,
     maxWidth: '100%',
   },
-  chipText: { fontSize: font.small - 1, fontWeight: '700' },
+  chipText: { fontSize: font.small - 1, ...typeface('label') },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   dotBase: { height: 6, borderRadius: 99 },
   page: { flexDirection: 'row', gap: space.md },
@@ -350,16 +351,16 @@ const styles = themedStyles(() => ({
     justifyContent: 'space-between',
   },
   statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs },
-  statLabel: { color: colors.onSurfaceVariant, fontSize: font.small + 1, fontWeight: '600', flexShrink: 1 },
+  statLabel: { color: colors.onSurfaceVariant, fontSize: font.small + 1, ...typeface('bodyMedium'), flexShrink: 1 },
   statValue: {
     color: colors.onSurface,
     fontSize: 34,
-    fontWeight: '800',
+    ...typeface('metric'),
     letterSpacing: -0.6,
     marginVertical: space.xs,
     fontVariant: ['tabular-nums'],
   },
-  statUnit: { color: colors.onSurfaceVariant, fontSize: font.small + 1, fontWeight: '500', letterSpacing: 0 },
+  statUnit: { color: colors.onSurfaceVariant, fontSize: font.small + 1, ...typeface('body'), letterSpacing: 0 },
   statBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.xs },
   sectionHeader: {
     flexDirection: 'row',
@@ -368,7 +369,7 @@ const styles = themedStyles(() => ({
     marginTop: space.xl,
     marginBottom: space.md,
   },
-  sectionTitle: { color: colors.onSurface, fontSize: font.title - 2, fontWeight: '800', letterSpacing: -0.2 },
+  sectionTitle: { color: colors.onSurface, fontSize: font.title - 2, ...typeface('title'), letterSpacing: -0.2 },
   sectionAction: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -378,7 +379,7 @@ const styles = themedStyles(() => ({
     paddingVertical: 6,
     borderRadius: radius.pill,
   },
-  sectionActionText: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '600' },
+  sectionActionText: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyMedium') },
   listGroup: { gap: 3, marginBottom: space.md },
   listRow: {
     flexDirection: 'row',
@@ -398,8 +399,9 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  rowTitle: { color: colors.onSurface, fontSize: font.body + 1, fontWeight: '700' },
-  rowSubtitle: { color: colors.onSurfaceVariant, fontSize: font.small, marginTop: 2 },
-  rowValue: { color: colors.onSurface, fontSize: font.body + 1, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  rowCaption: { fontSize: font.small - 1, fontWeight: '600', marginTop: 2 },
+  rowTitle: { color: colors.onSurface, fontSize: font.body + 1, ...typeface('heading') },
+  rowSubtitle: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), marginTop: 2 },
+  rowValue: { color: colors.onSurface, fontSize: font.body + 1, ...typeface('metric'), fontVariant: ['tabular-nums'] },
+  rowCaption: { fontSize: font.small - 1, ...typeface('bodyMedium'), marginTop: 2 },
+  rowChevron: { color: colors.onSurfaceVariant, fontSize: 18, ...typeface('bodyMedium'), marginLeft: 2 },
 }));

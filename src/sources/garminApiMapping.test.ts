@@ -59,8 +59,8 @@ describe('mapActivities', () => {
     expect(mapActivities([{ ...base, activityType: { typeKey: 'cycling' } }])[0].bestEfforts).toBeUndefined();
   });
 
-  it('reads the half marathon correctly', () => {
-    expect(mapped[0]).toEqual({
+  it('reads the half marathon correctly, including HR zones, elevation, cadence, power, and training effect', () => {
+    expect(mapped[0]).toMatchObject({
       externalId: 'garmin:9000000001',
       type: 'run',
       title: 'Half Marathon',
@@ -71,7 +71,35 @@ describe('mapActivities', () => {
       maxHr: 196,
       activeKcal: 1472 - 174,
       bestEfforts: { oneK: 356.3380126953125, mile: 599.948974609375, fiveK: 1898.5849609375, tenK: 3831.113037109375, half: 8188.7041015625 },
+      fitDetail: {
+        source: 'garmin_summary',
+        ascentM: 91,
+        descentM: 115,
+        avgCadence: 181,
+        maxCadence: 198,
+        avgPowerW: 229,
+        normalizedPowerW: 233,
+        maxPowerW: 358,
+        trainingEffectAerobic: 5,
+        trainingEffectAnaerobic: 0,
+        trainingEffectLabel: 'VO2MAX',
+      },
     });
+    expect(mapped[0].fitDetail?.hrZones).toHaveLength(5);
+    expect(mapped[0].fitDetail?.hrZones[3].seconds).toBe(5638);
+    expect(mapped[0].fitDetail?.hrZones[4].seconds).toBe(2462);
+  });
+
+  it('extracts HR zones and training effect for indoor rides too', () => {
+    const ride = mapped[3];
+    expect(ride.type).toBe('cycling');
+    expect(ride.fitDetail).toMatchObject({
+      source: 'garmin_summary',
+      trainingEffectAerobic: 2.8,
+      trainingEffectAnaerobic: 0,
+      trainingEffectLabel: 'AEROBIC_BASE',
+    });
+    expect(ride.fitDetail?.hrZones[1].seconds).toBe(1846);
   });
 
   it('ends at the real finish time when the watch was paused', () => {

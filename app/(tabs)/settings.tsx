@@ -2,6 +2,7 @@ import { desc, eq, isNotNull } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import { Text, View } from 'react-native';
 
 import { db } from '@/db/client';
 import { dailyMetrics, equipment, settings } from '@/db/schema';
@@ -9,10 +10,11 @@ import { formatTimeOfDay12h, parseTimeOfDay } from '@/domain/dates';
 import { TabHeader } from '@/features/navigation/TabHeader';
 import { PHONE_HEALTH } from '@/sources/phoneHealth';
 import { Body, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
-import { ConnectedButtonGroup } from '@/ui/expressive';
 import { DISCLAIMER } from '@/ui/disclaimer';
+import { ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
 import {
   CalendarIcon,
+  CheckIcon,
   FoodIcon,
   GearIcon,
   HeartIcon,
@@ -23,8 +25,23 @@ import {
   TodayIcon,
   TrainIcon,
 } from '@/ui/icons';
-import { M3Enter } from '@/ui/motion';
-import { colors, type ThemeMode } from '@/ui/theme';
+import { M3Enter, M3Pressable } from '@/ui/motion';
+import {
+  colorScheme,
+  colors,
+  font,
+  FONT_PAIRS,
+  paletteLabel,
+  previewTypeface,
+  radius,
+  space,
+  THEME_PALETTES,
+  themedStyles,
+  typeface,
+  type FontPair,
+  type ThemeMode,
+  type ThemePalette,
+} from '@/ui/theme';
 
 const THEME_OPTIONS = [
   { id: 'system', label: 'System' },
@@ -41,10 +58,17 @@ export default function SettingsTab() {
   const latestVo2 = vo2Rows[0]?.vo2Max ?? null;
   const current = settingsRows[0];
   const notificationMinutes = parseTimeOfDay(current?.notificationTime ?? '');
+  const activePalette: ThemePalette = current?.themePalette ?? 'ocean';
+  const activeFont: FontPair = current?.fontPair ?? 'system';
+  const scheme = colorScheme();
+
+  const updateAppearance = (patch: Partial<{ themeMode: ThemeMode; themePalette: ThemePalette; fontPair: FontPair }>) => {
+    db.update(settings).set(patch).where(eq(settings.id, 1)).run();
+  };
 
   return (
     <Screen bottomInset>
-      <TabHeader title="Settings" subtitle="Material You Ocean · All data stays on this phone." showSettings={false} />
+      <TabHeader title="Settings" subtitle={`Material You ${paletteLabel(activePalette)} · All data stays on this phone.`} showSettings={false} />
 
       <M3Enter index={0}>
         <SectionLabel>You</SectionLabel>
@@ -90,13 +114,91 @@ export default function SettingsTab() {
       <M3Enter index={3}>
         <SectionLabel>Appearance</SectionLabel>
         <Card tone="low">
+          <Text style={styles.subLabel}>Color mode</Text>
           <ConnectedButtonGroup
             options={THEME_OPTIONS}
             value={current?.themeMode ?? 'dark'}
-            onChange={(mode) => db.update(settings).set({ themeMode: mode }).where(eq(settings.id, 1)).run()}
+            onChange={(themeMode) => updateAppearance({ themeMode })}
             size="large"
           />
-          <Body dim>System follows your phone&apos;s light or dark setting. Switching repaints the app straight away.</Body>
+
+          <Text style={[styles.subLabel, { marginTop: space.sm }]}>Curated palette</Text>
+          <View style={styles.paletteGrid}>
+            {THEME_PALETTES.map((p) => {
+              const selected = activePalette === p.id;
+              const [bg, pri, ter] = scheme === 'light' ? p.preview.light : p.preview.dark;
+              return (
+                <M3Pressable
+                  key={p.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => updateAppearance({ themePalette: p.id })}
+                  haptic="select"
+                  scaleTo={0.95}
+                  style={[styles.paletteCard, selected && styles.paletteCardOn]}
+                >
+                  <View style={styles.swatchRow}>
+                    <View style={[styles.swatchDot, { backgroundColor: bg, borderWidth: 1, borderColor: colors.outlineVariant }]} />
+                    <View style={[styles.swatchDot, { backgroundColor: pri, marginLeft: -6 }]} />
+                    <View style={[styles.swatchDot, { backgroundColor: ter, marginLeft: -6 }]} />
+                    <View style={{ flex: 1 }} />
+                    {selected ? (
+                      <View style={styles.selectedBadge}>
+                        <CheckIcon color={colors.onPrimary} size={13} />
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={[styles.paletteName, selected && { color: colors.onPrimaryContainer }]}>{p.label}</Text>
+                  <Text style={[styles.paletteDesc, selected && { color: colors.onPrimaryContainer, opacity: 0.82 }]} numberOfLines={2}>
+                    {p.description}
+                  </Text>
+                </M3Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.subLabel, { marginTop: space.sm }]}>Typography pairing</Text>
+          <View style={styles.fontStack}>
+            {FONT_PAIRS.map((pair, idx) => {
+              const selected = activeFont === pair.id;
+              return (
+                <M3Pressable
+                  key={pair.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => updateAppearance({ fontPair: pair.id })}
+                  haptic="select"
+                  scaleTo={0.98}
+                  style={[
+                    styles.fontRow,
+                    segmentedCorners(idx === 0, idx === FONT_PAIRS.length - 1),
+                    selected && styles.fontRowOn,
+                  ]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={styles.fontTopLine}>
+                      <Text style={[styles.fontTitle, previewTypeface(pair.id, 'title'), selected && { color: colors.onPrimaryContainer }]}>
+                        {pair.label}
+                      </Text>
+                      <Text style={[styles.fontMeta, previewTypeface(pair.id, 'bodyMedium'), selected && { color: colors.onPrimaryContainer, opacity: 0.85 }]}>
+                        {pair.description}
+                      </Text>
+                    </View>
+                    <Text style={[styles.fontSample, previewTypeface(pair.id, 'body'), selected && { color: colors.onPrimaryContainer, opacity: 0.8 }]}>
+                      {pair.sampleBody}
+                    </Text>
+                  </View>
+                  {selected ? (
+                    <View style={styles.selectedBadge}>
+                      <CheckIcon color={colors.onPrimary} size={14} />
+                    </View>
+                  ) : null}
+                </M3Pressable>
+              );
+            })}
+          </View>
+
+          <Body dim>Changes repaint the whole app immediately. System mode follows your phone&apos;s light or dark setting.</Body>
         </Card>
       </M3Enter>
 
@@ -110,3 +212,88 @@ export default function SettingsTab() {
     </Screen>
   );
 }
+
+const styles = themedStyles(() => ({
+  subLabel: {
+    color: colors.onSurfaceVariant,
+    fontSize: font.small,
+    ...typeface('bodyMedium'),
+  },
+  paletteGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  paletteCard: {
+    width: '48.4%',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    padding: space.md,
+    gap: 5,
+  },
+  paletteCardOn: {
+    backgroundColor: colors.primaryContainer,
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  swatchDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 99,
+  },
+  selectedBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 99,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paletteName: {
+    color: colors.onSurface,
+    fontSize: font.body,
+    ...typeface('heading'),
+  },
+  paletteDesc: {
+    color: colors.onSurfaceVariant,
+    fontSize: font.caption + 1,
+    ...typeface('body'),
+    lineHeight: 16,
+  },
+  fontStack: {
+    gap: 3,
+  },
+  fontRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    backgroundColor: colors.surface,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+  },
+  fontRowOn: {
+    backgroundColor: colors.primaryContainer,
+  },
+  fontTopLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: space.sm,
+    flexWrap: 'wrap',
+  },
+  fontTitle: {
+    color: colors.onSurface,
+    fontSize: font.body + 1,
+  },
+  fontMeta: {
+    color: colors.primary,
+    fontSize: font.caption + 1,
+  },
+  fontSample: {
+    color: colors.onSurfaceVariant,
+    fontSize: font.small - 1,
+    lineHeight: 18,
+  },
+}));
