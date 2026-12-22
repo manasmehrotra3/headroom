@@ -326,6 +326,27 @@ export const TUNABLES = {
     gramsStep: 10,
   },
 
+  progress: {
+    /** Weekly distance has to move by this fraction to count as up or down. */
+    volumeChangeFraction: 0.05,
+    /** Estimated one-rep max has to move by this fraction. */
+    strengthChangeFraction: 0.01,
+    /** Weight has to move this far toward (or away from) the goal. */
+    weightChangeKg: 0.3,
+    /** Within this of the goal weight counts as being there. */
+    weightGoalBandKg: 0.7,
+    /** Don't project a goal date further out than this. */
+    maxGoalWeeks: 104,
+    /** Average calories within this fraction of target, either side, is on target. */
+    kcalToleranceFraction: 0.1,
+    /** Protein may fall short by this fraction and still count. */
+    proteinToleranceFraction: 0.05,
+    /** Logged days needed before a period's average is judged. */
+    minFoodDays: 3,
+    /** Getting closer to target by this fraction of it counts as improving. */
+    foodGapImprovement: 0.05,
+  },
+
   dedupe: {
     /** Two activities are the same if starts are within this and durations within this fraction. */
     startWithinMin: 5,

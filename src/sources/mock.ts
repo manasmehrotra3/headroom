@@ -58,7 +58,6 @@ function mockActivity(date: DateKey, r: () => number): SourceActivity | null {
   const jitter = (r() - 0.5) * 0.2;
   switch (weekday) {
     case 'mon':
-    case 'tue':
     case 'thu':
       return {
         externalId: `mock:act:${date}`,
@@ -97,6 +96,34 @@ function mockActivity(date: DateKey, r: () => number): SourceActivity | null {
         avgHr: Math.round(146 + jitter * 20),
         maxHr: 165,
         activeKcal: 430,
+      };
+    }
+    case 'tue': {
+      const minutes = 34 + jitter * 20;
+      return {
+        externalId: `mock:act:${date}`,
+        type: 'swim',
+        title: 'Pool swim',
+        startMs: at(date, 7, 0),
+        endMs: at(date, 7, 0) + minutes * 60000,
+        distanceM: Math.round((1100 + jitter * 1500) / 50) * 50,
+        avgHr: Math.round(134 + jitter * 20),
+        maxHr: 152,
+        activeKcal: 310,
+      };
+    }
+    case 'fri': {
+      const minutes = 62 + jitter * 60;
+      return {
+        externalId: `mock:act:${date}`,
+        type: 'cycling',
+        title: 'Ride',
+        startMs: at(date, 17, 30),
+        endMs: at(date, 17, 30) + minutes * 60000,
+        distanceM: 25000 + jitter * 20000,
+        avgHr: Math.round(136 + jitter * 20),
+        maxHr: 160,
+        activeKcal: 540,
       };
     }
     case 'sun':

@@ -1,4 +1,4 @@
-import { areaPath, labelIndexes, labelIndexesByX, makeScale, smoothPath } from './chartGeometry';
+import { areaPath, labelIndexes, labelIndexesByX, makeScale, nearestIndex, niceTicks, smoothPath } from './chartGeometry';
 
 describe('labelIndexes', () => {
   it('spreads labels evenly and always includes both ends', () => {
@@ -122,5 +122,29 @@ describe('labelIndexesByX', () => {
     expect(labelIndexesByX([], 6)).toEqual([]);
     expect(labelIndexesByX([5], 6)).toEqual([0]);
     expect(labelIndexesByX([3, 3, 3], 6)).toEqual([0]);
+  });
+});
+
+describe('niceTicks', () => {
+  it('covers the data with round steps', () => {
+    expect(niceTicks(0, 17.3)).toEqual([0, 10, 20]);
+    expect(niceTicks(173.8, 178.4)).toEqual([172.5, 175, 177.5, 180]);
+  });
+
+  it('still gives a usable axis when every value is equal or zero', () => {
+    for (const v of [0, 46]) {
+      const ticks = niceTicks(v, v);
+      expect(ticks.length).toBeGreaterThan(1);
+      expect(ticks[0]).toBeLessThanOrEqual(v);
+      expect(ticks.at(-1)).toBeGreaterThanOrEqual(v);
+    }
+  });
+});
+
+describe('nearestIndex', () => {
+  it('finds the closest point, including past either end', () => {
+    expect(nearestIndex([0, 10, 20], 13)).toBe(1);
+    expect(nearestIndex([0, 10, 20], -50)).toBe(0);
+    expect(nearestIndex([0, 10, 20], 99)).toBe(2);
   });
 });

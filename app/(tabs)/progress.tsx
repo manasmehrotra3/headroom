@@ -1,149 +1,53 @@
-import { asc, gte } from 'drizzle-orm';
-import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
-import { TUNABLES } from '@/config/tunables';
-import { getExercise } from '@/data/exercises';
-import { db } from '@/db/client';
-import { activitiesBetween } from '@/db/repos/activityRepo';
-import { addWeighIn, deleteMeasurement } from '@/db/repos/bodyRepo';
-import { loggingSummary } from '@/db/repos/nutritionRepo';
-import { vo2PointsBetween } from '@/db/repos/recoveryRepo';
-import { changesForWeek, ensureNextWeek, weekSessions } from '@/db/repos/planRepo';
-import { allDoneSets } from '@/db/repos/workoutRepo';
-import { bodyMeasurements, dailyMetrics } from '@/db/schema';
-import { addDays, startOfWeek, todayKey, WEEKDAY_LABELS, weekdayOf } from '@/domain/dates';
-import { adherence, paceAtSimilarHr, strengthPrs, typicalRunHr } from '@/domain/review';
-import { SESSION_TYPES } from '@/domain/schedule';
-import { formatPace, kgToLb, lbToKg, paceSecPerMile } from '@/domain/units';
-import { changeLabel, TREND_LABELS, vo2Summary } from '@/domain/vo2';
-import { weightTrend } from '@/domain/weightTrend';
+import type { ProgressData } from '@/db/repos/progressRepo';
+import { todayKey, weekdayOf } from '@/domain/dates';
+import { PROGRESS_RANGES, progressHeadline, SPORTS, type NutrientProgress, type ProgressRange } from '@/domain/progress';
+import { kgToLb } from '@/domain/units';
 import { TabHeader } from '@/features/navigation/TabHeader';
-import { Chip } from '@/ui/cards';
-import { LineChartCard } from '@/ui/charts';
+import { changeText, formatPeriod, previousLabel, SPORT_STYLES, sportChange } from '@/features/progress/format';
+import { ProgressTile } from '@/features/progress/ProgressTile';
+import { useProgress } from '@/features/progress/useProgress';
+import { WeeklyReview } from '@/features/progress/WeeklyReview';
+import { SegmentedControl } from '@/ui/cards';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ScallopBadge } from '@/ui/expressive';
-import { NumberField } from '@/ui/fields';
-import { formatLb, formatShortDate } from '@/ui/format';
-import { M3Enter, hapticSuccess } from '@/ui/motion';
+import { formatHoursMinutes, formatMonthDay } from '@/ui/format';
+import { M3Enter, M3Pressable } from '@/ui/motion';
+import { ScrubChart, Sparkline } from '@/ui/progressCharts';
 import { colors, font, radius, space, themedStyles } from '@/ui/theme';
 
-/** Weight trend, weigh-in logging, VO2 max, and the Sunday weekly review. */
+/** How everything is moving over one range: training, body and food. Each tile opens its own screen. */
 export default function ProgressTab() {
   const today = todayKey();
-  const { data: rows } = useLiveQuery(db.select().from(bodyMeasurements).orderBy(asc(bodyMeasurements.measuredAt)));
-  const { data: vo2Rows } = useLiveQuery(
-    db
-      .select({ date: dailyMetrics.date, vo2Max: dailyMetrics.vo2Max })
-      .from(dailyMetrics)
-      .where(gte(dailyMetrics.date, addDays(todayKey(), -TUNABLES.vo2.trendWindowDays)))
-      .orderBy(asc(dailyMetrics.date)),
-  );
-  const [weightLb, setWeightLb] = useState<number | null>(null);
-  const [waistIn, setWaistIn] = useState<number | null>(null);
-  const [inputKey, setInputKey] = useState(0);
+  const [range, setRange] = useState<ProgressRange>('12W');
   const [reviewOpen, setReviewOpen] = useState(weekdayOf(today) === 'sun');
-
-  const weighIns = rows.flatMap((row) => (row.weightKg === null ? [] : [{ ...row, weightKg: row.weightKg }]));
-  const trend = weightTrend(weighIns);
-  const latest = trend.at(-1);
-  const weekAgo = trend.filter((p) => p.date <= addDays(today, -7)).at(-1);
-  const deltaKg = latest && weekAgo ? latest.averageKg - weekAgo.averageKg : null;
-  const last30 = trend.filter((p) => p.date >= addDays(today, -30));
-  const vo2Points = vo2Rows.flatMap((r) => (r.vo2Max === null ? [] : [{ date: r.date, vo2Max: r.vo2Max }]));
-  const vo2 = vo2Summary(vo2Points, today);
-
-  const logWeight = () => {
-    if (weightLb === null || weightLb < 70 || weightLb > 550) {
-      Alert.alert('Check the weight', 'Enter your weight in pounds.');
-      return;
-    }
-    addWeighIn(lbToKg(weightLb), new Date(), waistIn === null ? null : waistIn * 2.54);
-    hapticSuccess();
-    setWeightLb(null);
-    setWaistIn(null);
-    setInputKey((key) => key + 1);
-  };
-
-  const confirmDelete = (id: number) =>
-    Alert.alert('Delete this weigh-in?', undefined, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => deleteMeasurement(id) },
-    ]);
-
-  const recentWeighIns = weighIns.slice(-10).reverse();
+  const data = useProgress(range, today);
 
   return (
     <Screen bottomInset>
-      <TabHeader title="Progress" subtitle="7-day rolling average — smooths out daily scale noise." />
+      <TabHeader title="Progress" />
+
+      <View style={{ marginBottom: space.md }}>
+        <SegmentedControl options={PROGRESS_RANGES} value={range} onChange={setRange} />
+      </View>
 
       <M3Enter index={0}>
-        <Card>
-          <View style={styles.heroHeader}>
-            <Body dim>7-day average</Body>
-            {deltaKg !== null ? (
-              <Chip
-                label={`${deltaKg > 0 ? '+' : ''}${formatLb(deltaKg)} / 7d`}
-                tone={deltaKg <= 0 ? 'accent' : 'neutral'}
-              />
-            ) : null}
-          </View>
-          <Text style={styles.heroNum}>{latest ? formatLb(latest.averageKg) : '—'}</Text>
-          {latest ? (
-            <Body dim>
-              Last weigh-in {formatLb(latest.weightKg)} on {formatShortDate(latest.date)}
-            </Body>
-          ) : null}
-        </Card>
+        <Banner data={data} />
       </M3Enter>
-
-      {last30.length > 1 ? (
-        <M3Enter index={1}>
-          <LineChartCard
-            series={last30.map((p) => Math.round(kgToLb(p.averageKg) * 10) / 10)}
-            secondary={last30.map((p) => Math.round(kgToLb(p.weightKg) * 10) / 10)}
-            labels={last30.map((p) => p.date.slice(5))}
-            yMin={Math.floor(Math.min(...last30.map((p) => kgToLb(p.weightKg))) - 2)}
-            yMax={Math.ceil(Math.max(...last30.map((p) => kgToLb(p.weightKg))) + 2)}
-          />
-        </M3Enter>
-      ) : null}
-
+      <M3Enter index={1}>
+        <TrainingChart data={data} />
+      </M3Enter>
       <M3Enter index={2}>
-        <Card>
-          <NumberField key={inputKey} decimal label="Today's weight (lb)" value={weightLb} onChange={setWeightLb} />
-          <NumberField key={`w${inputKey}`} decimal label="Waist (inches, optional)" value={waistIn} onChange={setWaistIn} />
-          <Button label="Log weigh-in" onPress={logWeight} />
-        </Card>
+        <Tiles data={data} />
       </M3Enter>
-
       <M3Enter index={3}>
-        <SectionLabel>VO2 max</SectionLabel>
-        <Card>
-          <View style={styles.heroHeader}>
-            <Body dim>Over the last {TUNABLES.vo2.trendWindowDays} days</Body>
-            {vo2.change !== null ? (
-              <Chip
-                label={`${vo2.change > 0 ? '+' : ''}${vo2.change.toFixed(1)} · ${TREND_LABELS[vo2.trend]}`}
-                tone={vo2.trend === 'rising' ? 'tertiary' : vo2.trend === 'falling' ? 'warning' : 'neutral'}
-              />
-            ) : null}
-          </View>
-          <Text style={styles.heroNum}>{vo2.latest ? vo2.latest.vo2Max.toFixed(1) : '—'}</Text>
-          {vo2.change === null ? (
-            <Body dim>{vo2.latest ? 'One reading so far, so there is no trend yet.' : 'Nothing yet. Garmin writes this after an outdoor run with heart rate.'}</Body>
-          ) : (
-            <Body dim>
-              {changeLabel(vo2)}. First reading in this window was on {formatShortDate(vo2.from!.date)}.
-            </Body>
-          )}
-        </Card>
-        {vo2Points.length > 1 ? (
-          <LineChartCard series={vo2Points.map((p) => p.vo2Max)} labels={vo2Points.map((p) => p.date.slice(5))} formatY={(v) => v.toFixed(1)} color={colors.tertiary} />
-        ) : null}
-        <RowLink label="VO2 max detail" onPress={() => router.push('/insights/vo2')} />
+        <FoodCard data={data} />
+        <Text style={styles.footnote}>
+          Distance and food are compared with {previousLabel(data.window)}. Weight, VO2 max and strength are measured from the start of the range.
+        </Text>
       </M3Enter>
 
       <M3Enter index={4}>
@@ -151,25 +55,9 @@ export default function ProgressTab() {
         {reviewOpen ? <WeeklyReview /> : <Button variant="secondary" label="Open this week's review" onPress={() => setReviewOpen(true)} />}
       </M3Enter>
 
-      {recentWeighIns.length > 0 ? (
-        <M3Enter index={5}>
-          <SectionLabel>Recent weigh-ins</SectionLabel>
-          <RowGroup>
-            {recentWeighIns.map((row) => (
-              <RowLink
-                key={row.id}
-                label={formatShortDate(row.date)}
-                value={`${formatLb(row.weightKg)}${row.waistCm ? ` · ${(row.waistCm / 2.54).toFixed(1)} in` : ''}${row.source === 'manual' ? '' : ' · watch'}`}
-                onPress={() => confirmDelete(row.id)}
-              />
-            ))}
-          </RowGroup>
-          <Body dim>Tap a weigh-in to delete it.</Body>
-        </M3Enter>
-      ) : null}
-
-      <SectionLabel>History</SectionLabel>
+      <SectionLabel>More</SectionLabel>
       <RowGroup>
+        <RowLink label="Log a weigh-in" onPress={() => router.push('/progress/weight')} />
         <RowLink label="Run history" onPress={() => router.push('/insights/runs')} />
         <RowLink label="Progress photos" onPress={() => router.push('/edit/photos')} />
       </RowGroup>
@@ -177,131 +65,164 @@ export default function ProgressTab() {
   );
 }
 
-/** Sunday evening: weight, PRs, pace trend, adherence, and next week's plan with reasons. */
-function WeeklyReview() {
-  const today = todayKey();
-  const weekStart = startOfWeek(today);
-  const weekEnd = addDays(weekStart, 6);
-  const [data] = useState(() => {
-    const weights = weightTrend(
-      db
-        .select()
-        .from(bodyMeasurements)
-        .orderBy(asc(bodyMeasurements.measuredAt))
-        .all()
-        .flatMap((r) => (r.weightKg === null ? [] : [{ date: r.date, weightKg: r.weightKg }])),
-    );
-    const thisWeek = weights.filter((p) => p.date >= weekStart).at(-1) ?? null;
-    const lastWeek = weights.filter((p) => p.date < weekStart).at(-1) ?? null;
-    const prs = strengthPrs(
-      allDoneSets().map(({ set, date }) => ({ exerciseId: set.exerciseId, date, weightKg: set.weightKg, reps: set.reps })),
-      weekStart,
-      weekEnd,
-    );
-    const runs = activitiesBetween(addDays(today, -84), today).filter((a) => a.type === 'run' && a.duplicateOf === null && a.distanceM && a.avgHr);
-    const refHr = typicalRunHr(runs);
-    const pace = refHr === null ? null : paceAtSimilarHr(runs.map((r) => ({ date: r.date, paceSecPerMile: paceSecPerMile(r.distanceM!, r.durationSec), avgHr: r.avgHr! })), refHr);
-    const vo2 = vo2Summary(vo2PointsBetween(addDays(today, -TUNABLES.vo2.trendWindowDays), today), today);
-    const sessions = weekSessions(weekStart);
-    const food = loggingSummary(weekStart, today < weekEnd ? today : weekEnd);
-    const next = ensureNextWeek(today);
-    const nextChanges = changesForWeek(addDays(weekStart, 7));
-    return { thisWeek, lastWeek, prs, refHr, pace, vo2, adherence: adherence(sessions.filter((s) => s.date <= today)), sessions, food, next, nextChanges };
-  });
+function Banner({ data }: { data: ProgressData }) {
+  const headline = progressHeadline([
+    ...SPORTS.map((sport) => ({ label: SPORT_STYLES[sport].title.toLowerCase(), status: data[sport].status })),
+    { label: 'VO2 max', status: data.vo2.status },
+    { label: 'weight', status: data.weight.status },
+    { label: 'strength', status: data.strength.status },
+    { label: 'calories', status: data.food.kcal.status },
+    { label: 'protein', status: data.food.protein.status },
+  ]);
+  return (
+    <Card tone="primary" style={styles.banner}>
+      {headline.known > 0 ? <ScallopBadge label={String(headline.improving)} size={58} backgroundColor={colors.primary} textColor={colors.onPrimary} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text style={styles.bannerTitle}>{headline.title}</Text>
+        <Text style={styles.bannerDetail}>{headline.detail}</Text>
+      </View>
+    </Card>
+  );
+}
+
+function TrainingChart({ data }: { data: ProgressData }) {
+  const { buckets, minutesPerWeek, previousMinutesPerWeek } = data.training;
+  const duration = (minutes: number) => formatHoursMinutes(Math.round(minutes));
+  const change = previousMinutesPerWeek ? Math.round((minutesPerWeek / previousMinutesPerWeek - 1) * 100) : null;
+  const layers = [
+    { key: 'run', label: 'Run', color: colors.sportRun },
+    { key: 'cycling', label: 'Ride', color: colors.sportCycling },
+    { key: 'swim', label: 'Swim', color: colors.sportSwim },
+    { key: 'other', label: 'Gym and other', color: colors.outline },
+  ] as const;
 
   return (
-    <View>
-      <Card tone="secondary">
-        <View style={styles.heroHeader}>
-          <Text style={styles.reviewHeading}>Weight & Adherence</Text>
-          <Chip label={`${Math.round(data.adherence.rate * 100)}% adherence`} tone="accent" />
+    <ScrubChart
+      title="Training per week"
+      headline={duration(minutesPerWeek)}
+      caption={change === null ? 'Average over this range' : `Average, ${change === 0 ? 'the same as' : `${change > 0 ? 'up' : 'down'} ${Math.abs(change)}% on`} ${previousLabel(data.window)}`}
+      kind="bars"
+      series={layers.map((l) => ({ label: l.label, color: l.color, values: buckets.map((b) => b[l.key] / 60) }))}
+      labels={data.window.buckets.map((b) => formatMonthDay(b.from))}
+      formatAxis={(h) => `${Number(h.toFixed(1))} h`}
+      describe={(i) => {
+        const parts = layers.filter((l) => buckets[i][l.key] >= 1).map((l) => `${l.label} ${duration(buckets[i][l.key])}`);
+        const total = layers.reduce((sum, l) => sum + buckets[i][l.key], 0);
+        return { headline: duration(total), caption: [formatPeriod(data.window.buckets[i]), ...parts].join(' · ') };
+      }}
+    />
+  );
+}
+
+function Tiles({ data }: { data: ProgressData }) {
+  const { range } = data.window;
+  const { vo2, weight, strength } = data;
+
+  const sports = SPORTS.map((sport) => {
+    const s = SPORT_STYLES[sport];
+    const p = data[sport];
+    return (
+      <ProgressTile
+        key={sport}
+        label={s.title}
+        value={p.sessions ? s.distance(p.metersPerWeek) : '—'}
+        unit={p.sessions ? `${s.unit}/wk` : undefined}
+        change={sportChange(p) ?? (p.sessions ? 'No earlier data' : 'None in this range')}
+        status={p.status}
+        onPress={() => router.push({ pathname: '/progress/[sport]', params: { sport, range } })}
+      >
+        <Sparkline kind="bars" values={p.weeklyMeters} color={s.color()} />
+      </ProgressTile>
+    );
+  });
+
+  const tiles = [
+    ...sports,
+    <ProgressTile
+      key="vo2"
+      label="VO2 max"
+      value={vo2.latest === null ? '—' : vo2.latest.toFixed(1)}
+      change={vo2.change === null ? 'Not enough readings' : changeText(vo2.change, Math.abs(vo2.change).toFixed(1))}
+      status={vo2.status}
+      onPress={() => router.push('/insights/vo2')}
+    >
+      <Sparkline values={vo2.points.map((p) => p.vo2Max)} color={colors.tertiary} />
+    </ProgressTile>,
+    <ProgressTile
+      key="weight"
+      label="Weight"
+      value={weight.latestKg === null ? '—' : kgToLb(weight.latestKg).toFixed(1)}
+      unit={weight.latestKg === null ? undefined : 'lb'}
+      change={weight.changeKg === null ? 'Not enough weigh-ins' : changeText(weight.changeKg, `${kgToLb(Math.abs(weight.changeKg)).toFixed(1)} lb`)}
+      status={weight.status}
+      onPress={() => router.push({ pathname: '/progress/weight', params: { range } })}
+    >
+      <Sparkline values={weight.points.map((p) => p.averageKg)} color={colors.primary} />
+    </ProgressTile>,
+    <ProgressTile
+      key="strength"
+      label="Strength"
+      value={strength.changePercent === null ? '—' : `${strength.changePercent > 0 ? '+' : ''}${strength.changePercent.toFixed(1)}`}
+      unit={strength.changePercent === null ? undefined : '%'}
+      change={strength.changePercent === null ? 'Repeat a lift to compare' : 'Est. one-rep max'}
+      status={strength.status}
+      onPress={() => router.push({ pathname: '/progress/strength', params: { range } })}
+    >
+      <Sparkline values={strength.index} color={colors.primary} />
+    </ProgressTile>,
+  ];
+
+  return (
+    <View style={styles.tiles}>
+      {[0, 2, 4].map((i) => (
+        <View key={i} style={styles.tileRow}>
+          {tiles.slice(i, i + 2)}
         </View>
-        <Text style={styles.reviewBody}>
-          {data.thisWeek ? formatLb(data.thisWeek.averageKg) : '—'}
-          {data.thisWeek && data.lastWeek ? ` (${data.thisWeek.averageKg - data.lastWeek.averageKg <= 0 ? '' : '+'}${formatLb(data.thisWeek.averageKg - data.lastWeek.averageKg)} vs last week)` : ''}
-        </Text>
-        <Text style={styles.reviewSub}>
-          Workouts: {data.adherence.done} of {data.adherence.planned} done{data.adherence.skipped ? `, ${data.adherence.skipped} skipped` : ''}
-        </Text>
-        <Text style={styles.reviewSub}>
-          Meals logged on {data.food.daysLogged} of {data.food.days} days
-          {data.food.avgKcal ? ` · avg ${Math.round(data.food.avgKcal)} kcal, ${Math.round(data.food.avgProtein ?? 0)} g protein` : ''}
-        </Text>
-      </Card>
+      ))}
+    </View>
+  );
+}
 
-      <Card>
-        <Text style={styles.h}>Strength PRs this week</Text>
-        {data.prs.length === 0 ? <Body dim>None yet. PRs are new bests by estimated 1RM.</Body> : null}
-        {data.prs.map((pr) => (
-          <View key={pr.exerciseId} style={styles.prRow}>
-            <ScallopBadge label="PR" size={42} backgroundColor={colors.primaryContainer} textColor={colors.onPrimaryContainer} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.h}>
-                {getExercise(pr.exerciseId).name}: {formatLb(pr.weightKg, 0)} × {pr.reps}
-              </Text>
-              <Body dim>
-                {pr.previousE1rmKg ? `e1RM ${formatLb(pr.e1rmKg, 0)}, was ${formatLb(pr.previousE1rmKg, 0)}` : 'First time logged'}
-              </Body>
-            </View>
-          </View>
-        ))}
-      </Card>
+function FoodCard({ data }: { data: ProgressData }) {
+  const { food } = data;
+  return (
+    <M3Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/progress/food', params: { range: data.window.range } })} scaleTo={0.98} style={styles.food}>
+      <Nutrient label="Calories" unit="kcal" nutrient={food.kcal} color={colors.primary} />
+      <Nutrient label="Protein" unit="g" nutrient={food.protein} color={colors.tertiary} />
+      <Body dim>{food.daysLogged === 0 ? 'No food logged in this range.' : `Logged ${food.daysLogged} of ${food.days} days. Dashed line is your target.`}</Body>
+    </M3Pressable>
+  );
+}
 
-      <Card>
-        <Text style={styles.h}>Running: pace at similar heart rate</Text>
-        {data.pace && data.pace.points.length >= 2 ? (
-          <>
-            <Body>
-              Runs near {data.refHr} bpm: {formatPace(data.pace.points.at(-1)!.paceSecPerMile)} latest
-              {data.pace.changeSecPerMile !== null ? `, ${Math.abs(Math.round(data.pace.changeSecPerMile))} s/mi ${data.pace.changeSecPerMile <= 0 ? 'faster' : 'slower'} than 12 weeks ago` : ''}
-            </Body>
-            <LineChartCard series={data.pace.points.map((p) => Math.round(p.paceSecPerMile))} labels={data.pace.points.map((p) => p.date.slice(5))} formatY={(v) => formatPace(v).replace(' /mi', '')} />
-          </>
-        ) : (
-          <Body dim>Needs a few runs with heart rate at a similar effort.</Body>
-        )}
-        {data.vo2.latest ? (
-          <Body dim>
-            VO2 max {data.vo2.latest.vo2Max.toFixed(1)}
-            {data.vo2.change === null ? '' : `, ${data.vo2.change > 0 ? '+' : ''}${data.vo2.change.toFixed(1)} over ${TUNABLES.vo2.trendWindowDays} days`}
-          </Body>
-        ) : null}
-      </Card>
-
-      <Card>
-        <Text style={styles.h}>Next week</Text>
-        {data.next.map((s) => (
-          <Body key={s.date} dim>
-            {WEEKDAY_LABELS[weekdayOf(s.date)].slice(0, 3)}: {s.detail.kind === 'run' ? s.detail.title : SESSION_TYPES[s.sessionType].label}
-            {s.sessionType === 'rest' ? '' : ` · ${s.targetMin} min`}
-            {s.variant !== 'normal' ? ` · ${s.variant}` : ''}
-          </Body>
-        ))}
-        {data.nextChanges.length > 0 ? <Text style={[styles.h, { marginTop: space.xs }]}>Changes</Text> : null}
-        {data.nextChanges.map((c) => (
-          <Body key={c.id} dim>
-            • {c.reason}
-          </Body>
-        ))}
-        <Button variant="secondary" label="Open next week on the Train tab" onPress={() => router.push('/train')} />
-      </Card>
+function Nutrient({ label, unit, nutrient, color }: { label: string; unit: string; nutrient: NutrientProgress; color: string }) {
+  const number = (v: number) => Math.round(v).toLocaleString('en-US');
+  return (
+    <View style={{ gap: space.xs }}>
+      <View style={styles.nutrientHeader}>
+        <Text style={styles.nutrientLabel}>{label}</Text>
+        <Text style={styles.nutrientValue}>
+          {nutrient.average === null ? '—' : number(nutrient.average)}
+          <Text style={styles.nutrientUnit}>
+            {' '}
+            {nutrient.target === null ? unit : `/ ${number(nutrient.target)} ${unit}`}
+          </Text>
+        </Text>
+      </View>
+      <Sparkline kind="bars" values={nutrient.values} color={color} goal={nutrient.target} height={48} />
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  heroHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  heroNum: { color: colors.onSurface, fontSize: font.hero, fontWeight: '800', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
-  h: { color: colors.onSurface, fontSize: font.body, fontWeight: '700' },
-  reviewHeading: { color: colors.onSecondaryContainer, fontSize: font.body + 1, fontWeight: '800' },
-  reviewBody: { color: colors.onSecondaryContainer, fontSize: font.large, fontWeight: '700' },
-  reviewSub: { color: colors.onSecondaryContainer, opacity: 0.85, fontSize: font.small, lineHeight: 19 },
-  prRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    backgroundColor: colors.surfaceLow,
-    borderRadius: radius.lg,
-    padding: space.md,
-  },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
+  bannerTitle: { color: colors.onPrimaryContainer, fontSize: font.title - 2, fontWeight: '800', letterSpacing: -0.3 },
+  bannerDetail: { color: colors.onPrimaryContainer, fontSize: font.small, lineHeight: 19, marginTop: 2 },
+  tiles: { gap: space.md, marginBottom: space.md },
+  tileRow: { flexDirection: 'row', gap: space.md },
+  food: { backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, gap: space.lg, marginBottom: space.sm },
+  nutrientHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  nutrientLabel: { color: colors.onSurfaceVariant, fontSize: font.small + 1, fontWeight: '600' },
+  nutrientValue: { color: colors.onSurface, fontSize: font.large, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  nutrientUnit: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '500' },
+  footnote: { color: colors.onSurfaceVariant, fontSize: font.small - 1, lineHeight: 17, paddingHorizontal: space.xs },
 }));

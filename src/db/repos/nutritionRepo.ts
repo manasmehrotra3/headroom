@@ -3,6 +3,8 @@ import { and, asc, desc, eq, gte, inArray, like, lte } from 'drizzle-orm';
 import { TUNABLES } from '@/config/tunables';
 import { GROCERY_BY_DISH, SEED_FOODS } from '@/data/foods';
 import { addDays, ageInYear, daysBetween, startOfWeek, todayKey, weekDates, type DateKey } from '@/domain/dates';
+import { groupLogsByDay } from '@/domain/nutrition/history';
+import type { FoodDay } from '@/domain/progress';
 import { generateMealPlan, groceryList, swapCandidates, type GroceryLine, type PlannedMeal, type Preferences } from '@/domain/nutrition/mealPlan';
 import { recipeMacros } from '@/domain/nutrition/recipe';
 import { computeTargets, recalcAdjustment, targetsForDay, type DayType, type Targets } from '@/domain/nutrition/targets';
@@ -244,13 +246,18 @@ export function recalcTargets(date: DateKey, since: DateKey, currentAdjust: numb
   return reason;
 }
 
-export function dayTypeFor(date: DateKey): DayType {
-  const session = db.select().from(plannedSessions).where(eq(plannedSessions.date, date)).get();
+type SessionKind = Pick<typeof plannedSessions.$inferSelect, 'status' | 'sessionType'>;
+
+function dayTypeOf(session: SessionKind | undefined): DayType {
   if (!session || session.status === 'sick' || session.status === 'travel') return 'rest';
   const kind = SESSION_TYPES[session.sessionType].kind;
   if (kind === 'run' || kind === 'tennis') return 'training';
   if (kind === 'rest' || kind === 'mobility') return 'rest';
   return 'normal';
+}
+
+export function dayTypeFor(date: DateKey): DayType {
+  return dayTypeOf(db.select().from(plannedSessions).where(eq(plannedSessions.date, date)).get());
 }
 
 /** Today's targets after the day-type carb shift. */
@@ -330,6 +337,21 @@ export function toggleFavorite(foodId: string): boolean {
   }
   db.insert(favorites).values({ foodId, addedAt: new Date() }).run();
   return true;
+}
+
+/** Every logged day in the range with its totals and that day's own targets, in three queries however long the range is. */
+export function foodDaysBetween(from: DateKey, to: DateKey): FoodDay[] {
+  const logs = db.select().from(foodLogs).where(and(gte(foodLogs.date, from), lte(foodLogs.date, to))).all();
+  const targets = db.select().from(nutritionTargets).where(lte(nutritionTargets.effectiveFrom, to)).orderBy(desc(nutritionTargets.effectiveFrom), desc(nutritionTargets.id)).all();
+  const sessions = new Map<DateKey, SessionKind>();
+  for (const s of db.select().from(plannedSessions).where(and(gte(plannedSessions.date, from), lte(plannedSessions.date, to))).all()) {
+    if (!sessions.has(s.date)) sessions.set(s.date, s);
+  }
+  return groupLogsByDay(logs).map(({ date, totals }) => {
+    const base = targets.find((t) => t.effectiveFrom <= date);
+    const target = base ? targetsForDay(base, dayTypeOf(sessions.get(date))) : null;
+    return { date, kcal: totals.kcal, proteinG: totals.proteinG, targetKcal: target?.kcal ?? null, targetProteinG: target?.proteinG ?? null };
+  });
 }
 
 /** Adherence for the weekly review: days with at least one entry, and average calories vs target. */

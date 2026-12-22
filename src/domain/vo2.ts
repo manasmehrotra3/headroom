@@ -28,7 +28,7 @@ export interface Vo2Summary {
 }
 
 /** Readings inside the window, oldest first, one per day (the last reading of a day wins). */
-export function vo2Series(points: Vo2Point[], today: DateKey, windowDays = TUNABLES.vo2.trendWindowDays): Vo2Point[] {
+export function vo2Series(points: Vo2Point[], today: DateKey, windowDays: number = TUNABLES.vo2.trendWindowDays): Vo2Point[] {
   const from = addDays(today, -windowDays);
   const byDay = new Map<DateKey, number>();
   for (const point of points) {
@@ -38,7 +38,7 @@ export function vo2Series(points: Vo2Point[], today: DateKey, windowDays = TUNAB
   return [...byDay.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, vo2Max]) => ({ date, vo2Max }));
 }
 
-export function vo2Summary(points: Vo2Point[], today: DateKey, windowDays = TUNABLES.vo2.trendWindowDays): Vo2Summary {
+export function vo2Summary(points: Vo2Point[], today: DateKey, windowDays: number = TUNABLES.vo2.trendWindowDays): Vo2Summary {
   const series = vo2Series(points, today, windowDays);
   const latest = series.at(-1) ?? null;
   const from = series.length > 1 ? series[0] : null;

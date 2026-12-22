@@ -139,6 +139,7 @@ function App() {
           <Stack.Screen name="log" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="insights" />
           <Stack.Screen name="food" />
+          <Stack.Screen name="progress" />
         </Stack.Protected>
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />

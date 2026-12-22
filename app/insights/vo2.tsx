@@ -6,10 +6,11 @@ import { TUNABLES } from '@/config/tunables';
 import { currentVdot } from '@/db/repos/planRepo';
 import { vo2PointsBetween } from '@/db/repos/recoveryRepo';
 import { addDays, todayKey } from '@/domain/dates';
+import { dayIndex } from '@/domain/trends';
 import { changeLabel, TREND_LABELS, vo2RaceContext, vo2Summary, vo2VsVdotNote } from '@/domain/vo2';
-import { LineChartCard } from '@/ui/charts';
 import { Body, Button, Card, RowLink, Screen, SectionLabel, Title } from '@/ui/components';
-import { formatShortDate } from '@/ui/format';
+import { formatMonthDay, formatShortDate } from '@/ui/format';
+import { ScrubChart } from '@/ui/progressCharts';
 import { colors, font } from '@/ui/theme';
 import { PHONE_HEALTH } from '@/sources/phoneHealth';
 
@@ -42,11 +43,16 @@ export default function Vo2Insight() {
           {vo2RaceContext(summary.latest?.vo2Max ?? null) ? <Body dim>{vo2RaceContext(summary.latest!.vo2Max)}</Body> : null}
         </Card>
 
-        <SectionLabel>Trend</SectionLabel>
-        <LineChartCard
-          series={series.map((p) => p.vo2Max)}
-          labels={series.map((p) => p.date.slice(5).replace('-', '/'))}
-          formatY={(v) => v.toFixed(1)}
+        <ScrubChart
+          title="Trend"
+          headline={summary.latest ? summary.latest.vo2Max.toFixed(1) : '—'}
+          caption={changeLabel(summary) ?? 'Latest reading'}
+          kind="line"
+          series={[{ label: 'VO2 max', color: colors.tertiary, values: series.map((p) => p.vo2Max) }]}
+          xs={series.map((p) => dayIndex(addDays(today, -window), p.date))}
+          labels={series.map((p) => formatMonthDay(p.date))}
+          formatAxis={(v) => String(Number(v.toFixed(2)))}
+          describe={(i) => ({ headline: series[i].vo2Max.toFixed(1), caption: formatShortDate(series[i].date) })}
         />
 
         <SectionLabel>Against your running paces</SectionLabel>

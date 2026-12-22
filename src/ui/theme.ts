@@ -87,6 +87,11 @@ const darkColors = {
   errorContainer: '#690005',
   onErrorContainer: '#FFDAD6',
 
+  // Sports, wherever they are charted together. Checked as a set for color-blind separation.
+  sportRun: '#3D9BE0',
+  sportCycling: '#D9772B',
+  sportSwim: '#D45C9E',
+
   /** Dimming behind a modal or bottom sheet. */
   scrim: 'rgba(0, 0, 0, 0.6)',
   /** Inset pill or chip sitting on top of a filled tonal container. */
@@ -161,6 +166,11 @@ const lightColors: Palette = {
   error: '#BA1A1A',
   errorContainer: '#FFDAD6',
   onErrorContainer: '#410002',
+
+  // Sports, wherever they are charted together. Checked as a set for color-blind separation.
+  sportRun: '#1F78C1',
+  sportCycling: '#C2620E',
+  sportSwim: '#B03A7E',
 
   scrim: 'rgba(0, 0, 0, 0.32)',
   scrimSoft: 'rgba(0, 0, 0, 0.12)',

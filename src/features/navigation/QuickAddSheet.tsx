@@ -15,7 +15,7 @@ import { colors, elevation, font, radius, space, themedStyles } from '@/ui/theme
 const ACTIONS: { label: string; hint: string; href: Href; Icon: ComponentType<{ color: string; size?: number }> }[] = [
   { label: 'Morning check-in', hint: 'Energy, soreness, pain', href: '/log/checkin', Icon: HeartIcon },
   { label: 'Log food', hint: 'Search, favourites, recents', href: '/food/search', Icon: FoodIcon },
-  { label: 'Log weight', hint: 'Weigh-in & waist', href: '/progress', Icon: ScaleIcon },
+  { label: 'Log weight', hint: 'Weigh-in & waist', href: '/progress/weight', Icon: ScaleIcon },
   { label: 'Log an activity', hint: 'Tennis or anything missed', href: '/log/activity', Icon: RunIcon },
 ];
 

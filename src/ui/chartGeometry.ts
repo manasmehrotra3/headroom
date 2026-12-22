@@ -103,6 +103,24 @@ export function makeScale(domainMin: number, domainMax: number, rangeMin: number
   return (v) => rangeMin + ((v - lo) / (hi - lo)) * (rangeMax - rangeMin);
 }
 
+/** Round tick values covering min to max, roughly `wanted` of them: 0, 5, 10 rather than 0, 4.3, 8.6. */
+export function niceTicks(min: number, max: number, wanted = 3): number[] {
+  const span = max - min || Math.abs(max) || 1;
+  const raw = span / Math.max(1, wanted - 1);
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= raw - 1e-9)!;
+  const first = Math.floor(min / step + 1e-9);
+  const last = Math.max(first + 1, Math.ceil(max / step - 1e-9));
+  return Array.from({ length: last - first + 1 }, (_, i) => Number(((first + i) * step).toFixed(6)));
+}
+
+/** Index of the point nearest to x. */
+export function nearestIndex(xs: readonly number[], x: number): number {
+  let best = 0;
+  for (let i = 1; i < xs.length; i++) if (Math.abs(xs[i] - x) < Math.abs(xs[best] - x)) best = i;
+  return best;
+}
+
 function fmt(n: number): string {
   return (Math.round(n * 100) / 100).toString();
 }
