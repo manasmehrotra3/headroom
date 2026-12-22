@@ -10,9 +10,9 @@ import { colors, font, radius, space, themedStyles } from '@/ui/theme';
 
 import { previousLabel } from './format';
 
-/** Fastest mile to marathon in the chosen range. `onPress` opens the running screen from the Progress tab. */
+/** Fastest 1K to marathon in the chosen range. `onPress` opens the running screen from the Progress tab. */
 export function BestTimes({ data, onPress }: { data: ProgressData; onPress?: () => void }) {
-  const { bestTimes, runsWithoutTimes, window } = data;
+  const { bestTimes, window } = data;
   const compared = bestTimes.some((b) => b.best && b.previousSec !== null);
   const estimated = bestTimes.some((b) => b.best?.estimated);
   const content = (
@@ -22,12 +22,7 @@ export function BestTimes({ data, onPress }: { data: ProgressData; onPress?: () 
         <Row key={b.distance.id} time={b} />
       ))}
       {compared ? <Body dim>Compared with your best in {previousLabel(window)}.</Body> : null}
-      {estimated ? <Body dim>~ is estimated from the whole run's average pace.</Body> : null}
-      {runsWithoutTimes > 0 ? (
-        <Body dim>
-          {runsWithoutTimes} {runsWithoutTimes === 1 ? 'run has' : 'runs have'} no split times. If you use Garmin directly, tap "Re-read everything" once in Settings → Garmin & Health Connect.
-        </Body>
-      ) : null}
+      {estimated ? <Body dim>~ is estimated from a run's average pace, because the watch sent no split times. Your real best is probably quicker.</Body> : null}
     </>
   );
   return onPress ? (

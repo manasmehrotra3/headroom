@@ -13,6 +13,7 @@ import { linkActivitiesToSessions } from '@/db/repos/planRepo';
 import { loadProfile, loadSettings } from '@/db/repos/profileRepo';
 import { dailyMetricsBetween, getCheckin, getDailyMetrics, sleepBetween, upsertDailyMetrics, upsertSleep } from '@/db/repos/recoveryRepo';
 import { activities, bodyMeasurements, sleepSessions, syncState } from '@/db/schema';
+import { runsWithoutTimes } from '@/domain/bestTimes';
 import { addDays, ageInYear, toDateKey, todayKey, type DateKey } from '@/domain/dates';
 import { findDuplicates } from '@/domain/dedupe';
 import { dailyLoads, estimateMaxHr, estimateRpeFromHr, loadSummary, trimp } from '@/domain/load';
@@ -30,6 +31,9 @@ const LAST_SYNC_KEY = 'lastSyncMs';
 export const LAST_ERROR_KEY = 'lastSyncError';
 /** The day the Garmin key stops working, "YYYY-MM-DD". Not a secret, unlike the key itself. */
 export const GARMIN_KEY_EXPIRES_KEY = 'garminKeyExpires';
+
+/** Set once the past year's runs have been read again for their fastest splits. Renamed when a distance is added, so it runs again. */
+const RUN_TIMES_KEY = 'runTimesFilledWith1K';
 
 export function getSyncValue(key: string): string | null {
   return db.select().from(syncState).where(eq(syncState.key, key)).get()?.value ?? null;
@@ -109,6 +113,19 @@ export async function syncNow(source: ActivitySource | null = activeSource(), fr
  */
 export async function backfillSync(source: ActivitySource | null = activeSource()): Promise<SyncResult> {
   return syncNow(source, Date.now() - TUNABLES.sync.backfillDays * 86400000);
+}
+
+/**
+ * Garmin's fastest splits only arrive with a fresh read, so runs synced before the app kept them
+ * have none. This reads the past year again, once, after an update or after restoring an older
+ * backup. A failed read is tried again the next time the app opens.
+ */
+export async function fillMissingRunTimes(): Promise<void> {
+  if (loadSettings().dataSource !== 'garmin_api' || getSyncValue(RUN_TIMES_KEY)) return;
+  const today = todayKey();
+  const window = { from: addDays(today, -TUNABLES.sync.backfillDays), to: today };
+  if (runsWithoutTimes(activitiesBetween(window.from, window.to), window) > 0 && !(await backfillSync()).ok) return;
+  setSyncValue(RUN_TIMES_KEY, today);
 }
 
 function storeSourceData(source: ActivitySource, data: SourceData): void {

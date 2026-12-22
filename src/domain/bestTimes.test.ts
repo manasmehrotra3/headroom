@@ -24,10 +24,21 @@ describe('bestTimes', () => {
     expect(best([run('2026-12-10', 6000, 2100, { mile: 515 })], 'half')).toMatchObject({ best: null, previousSec: null });
   });
 
-  it('estimates only from a run just longer than the distance', () => {
-    expect(best([run('2026-12-10', 42600, 15000)], 'marathon').best).toMatchObject({ estimated: true, sec: expect.closeTo(14857, 0) });
-    expect(best([run('2026-12-10', 8000, 2800)], 'fiveK').best).toBeNull();
-    expect(best([run('2026-12-10', 4950, 1700)], 'fiveK').best).toBeNull();
+  it('finds every distance a run contains, even when the watch sent no times', () => {
+    const runs = [run('2026-12-10', 8000, 2400)];
+    expect(best(runs, 'mile').best).toMatchObject({ estimated: true, sec: expect.closeTo(482.8, 1) });
+    expect(best(runs, 'fiveK').best).toMatchObject({ estimated: true, sec: 1500 });
+    expect(best(runs, 'tenK').best).toBeNull();
+  });
+
+  it('picks the quickest mile from any run, whatever its length', () => {
+    const runs = [run('2026-12-08', 1650, 600), run('2026-12-10', 8000, 2400), run('2026-12-12', 16000, 5600)];
+    expect(best(runs, 'mile').best).toMatchObject({ date: '2026-12-10' });
+  });
+
+  it('does not compare an estimate with a measured time', () => {
+    const runs = [run('2026-11-10', 8000, 2800), run('2026-12-10', 8000, 2800, { mile: 450 })];
+    expect(best(runs, 'mile')).toMatchObject({ best: { sec: 450 }, previousSec: null });
   });
 
   it("prefers the watch's time to an estimate of the same run", () => {
@@ -41,7 +52,12 @@ describe('bestTimes', () => {
 });
 
 describe('runsWithoutTimes', () => {
+  it('counts runs saved before the 1K was kept', () => {
+    expect(runsWithoutTimes([run('2026-12-10', 5000, 1500, { mile: 470 })], window)).toBe(1);
+  });
+
   it('counts runs the watch times are missing from, not runs too short to have any', () => {
-    expect(runsWithoutTimes([run('2026-12-10', 5000, 1500), run('2026-12-11', 5000, 1500, {}), run('2026-12-12', 900, 300)], window)).toBe(1);
+    expect(runsWithoutTimes([run('2026-12-10', 5000, 1500), run('2026-12-11', 5000, 1500, { oneK: 290 }), run('2026-12-12', 900, 300)], window)).toBe(1);
+    expect(runsWithoutTimes([run('2026-12-10', 5000, 1500), run('2026-12-10', 5000, 1500, { oneK: 290 }, { duplicateOf: 1 })], window)).toBe(0);
   });
 });

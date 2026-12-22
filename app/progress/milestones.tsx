@@ -1,8 +1,9 @@
 import { Stack } from 'expo-router';
 import { Text, View } from 'react-native';
 
+import { RACE_DISTANCES } from '@/domain/bestTimes';
 import { todayKey } from '@/domain/dates';
-import type { NextMark } from '@/domain/milestones';
+import { isFastestRun, type NextMark } from '@/domain/milestones';
 import { MILESTONE_ICONS, MilestoneRow } from '@/features/progress/MilestoneRow';
 import { useMilestones } from '@/features/progress/useProgress';
 import { ListGroup } from '@/ui/cards';
@@ -14,6 +15,8 @@ import { colors, font, space, themedStyles } from '@/ui/theme';
 export default function MilestonesScreen() {
   const today = todayKey();
   const { reached, next } = useMilestones(today);
+  const others = reached.filter((m) => !isFastestRun(m));
+  const fastest = RACE_DISTANCES.flatMap((d) => reached.filter((m) => m.id === `best-${d.id}`));
 
   return (
     <>
@@ -30,10 +33,21 @@ export default function MilestonesScreen() {
           </>
         ) : null}
 
+        {fastest.length > 0 ? (
+          <>
+            <SectionLabel>Fastest runs</SectionLabel>
+            <ListGroup>
+              {fastest.map((m) => (
+                <MilestoneRow key={m.id} milestone={m} today={today} />
+              ))}
+            </ListGroup>
+          </>
+        ) : null}
+
         <SectionLabel>Reached</SectionLabel>
-        {reached.length > 0 ? (
+        {others.length > 0 ? (
           <ListGroup>
-            {reached.map((m) => (
+            {others.map((m) => (
               <MilestoneRow key={m.id} milestone={m} today={today} />
             ))}
           </ListGroup>
@@ -42,7 +56,7 @@ export default function MilestonesScreen() {
             <Body dim>Your records show up here after a few sessions.</Body>
           </Card>
         )}
-        <Body dim>Counted from everything recorded in the app. Pace and speed are averages for the whole session.</Body>
+        <Body dim>Counted from everything recorded in the app. Fastest runs are the quickest stretch inside any run. ~ means the watch sent no time for it, so it comes from that run's average pace.</Body>
       </Screen>
     </>
   );

@@ -55,7 +55,7 @@ describe('mapActivities', () => {
 
   it('matches fastest splits by distance, whatever whole number Garmin uses, and only for runs', () => {
     const base = { activityId: 1, beginTimestamp: 1, duration: 15000, distance: 42600, fastestSplit_42195: 14800, fastestSplit_1000: 300 };
-    expect(mapActivities([{ ...base, activityType: { typeKey: 'running' } }])[0].bestEfforts).toEqual({ marathon: 14800 });
+    expect(mapActivities([{ ...base, activityType: { typeKey: 'running' } }])[0].bestEfforts).toEqual({ oneK: 300, marathon: 14800 });
     expect(mapActivities([{ ...base, activityType: { typeKey: 'cycling' } }])[0].bestEfforts).toBeUndefined();
   });
 
@@ -70,7 +70,7 @@ describe('mapActivities', () => {
       avgHr: 181,
       maxHr: 196,
       activeKcal: 1472 - 174,
-      bestEfforts: { mile: 599.948974609375, fiveK: 1898.5849609375, tenK: 3831.113037109375, half: 8188.7041015625 },
+      bestEfforts: { oneK: 356.3380126953125, mile: 599.948974609375, fiveK: 1898.5849609375, tenK: 3831.113037109375, half: 8188.7041015625 },
     });
   });
 

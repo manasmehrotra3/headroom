@@ -2,7 +2,7 @@
   "expo": {
     "name": "Headroom",
     "slug": "headroom",
-    "version": "0.24.0",
+    "version": "0.24.2",
     "scheme": "headroom",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.manasmehrotra.headroom",
-      "versionCode": 29,
+      "versionCode": 31,
       "adaptiveIcon": {
         "backgroundColor": "#0E0F12",
         "foregroundImage": "./assets/android-icon-foreground.png",

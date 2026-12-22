@@ -41,6 +41,12 @@ describe('records', () => {
     expect(byId({ activities }, 'best-marathon')).toBeUndefined();
   });
 
+  it('has a fastest mile whenever it has a fastest 5K, and says when it is an estimate', () => {
+    const activities = [run(5, 3.2), run(4, 3.2), run(3, 3.2), run(2, 5, { durationSec: 5 * 540 })];
+    expect(byId({ activities }, 'best-mile')).toMatchObject({ value: '~9:00', detail: 'from average pace', date: ago(2) });
+    expect(byId({ activities }, 'best-fiveK')).toMatchObject({ value: '~27:58' });
+  });
+
   it('skips lifts with nothing earlier to beat', () => {
     const lift = { exerciseId: 'squat', name: 'Squat', date: ago(2), weightKg: 60, reps: 5, e1rmKg: 70 };
     expect(find({ lifts: [{ ...lift, previousE1rmKg: null }] }).reached).toEqual([]);
@@ -99,6 +105,11 @@ describe('highlights', () => {
   it('shows the newest of each kind', () => {
     const m = (id: string, kind: 'run' | 'swim' | 'strength', daysAgo: number) => ({ id, kind, title: id, value: '', detail: null, date: ago(daysAgo) });
     expect(highlights([m('a', 'strength', 1), m('b', 'strength', 2), m('c', 'run', 3), m('d', 'swim', 9)], 3).map((x) => x.id)).toEqual(['a', 'c', 'd']);
+  });
+
+  it('a newer 5K record does not hide the mile', () => {
+    const m = (id: string, daysAgo: number) => ({ id, kind: 'run' as const, title: id, value: '', detail: null, date: ago(daysAgo) });
+    expect(highlights([m('best-fiveK', 1), m('best-mile', 9), m('longest-run', 10), m('total-run', 11)]).map((x) => x.id)).toEqual(['best-fiveK', 'best-mile', 'longest-run']);
   });
 
   it('is new for a week', () => {

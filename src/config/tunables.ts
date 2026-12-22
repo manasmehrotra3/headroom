@@ -331,11 +331,6 @@ export const TUNABLES = {
     keepDays: 7,
   },
 
-  bestTimes: {
-    /** A run up to this much longer than a race distance can stand in for it when the watch sent no time. */
-    distanceSlack: 0.05,
-  },
-
   milestones: {
     /** Sessions needed before a best counts as a record, so your first few runs aren't all records. */
     minSessions: 4,
@@ -350,7 +345,7 @@ export const TUNABLES = {
     /** A milestone is "new" for this many days. */
     newForDays: 7,
     /** How many show on the Progress tab. */
-    shownOnProgress: 3,
+    shownOnProgress: 5,
   },
 
   progress: {

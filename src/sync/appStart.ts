@@ -11,7 +11,7 @@ import { registerBackgroundSync } from './backgroundTask';
 import { publishWidget } from './widget';
 import { configureNotifications } from './notifications';
 import { scheduleDailyNotifications } from './digest';
-import { activeSource, syncNow } from './syncService';
+import { activeSource, fillMissingRunTimes, syncNow } from './syncService';
 
 let started = false;
 
@@ -40,6 +40,8 @@ export async function onAppStart(): Promise<void> {
   publishWidget();
   await scheduleDailyNotifications();
   backUpIfDue();
+  // Last, because it can take a minute the first time.
+  await fillMissingRunTimes();
 }
 
 /** Lighter refresh when the app returns to the foreground during the day. */

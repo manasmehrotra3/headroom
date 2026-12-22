@@ -3,7 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { bodyMeasurements, profile } from '@/db/schema';
 import { getExercise } from '@/data/exercises';
-import { bestTimes, runsWithoutTimes } from '@/domain/bestTimes';
+import { bestTimes } from '@/domain/bestTimes';
 import { addDays, type DateKey } from '@/domain/dates';
 import { findMilestones } from '@/domain/milestones';
 import {
@@ -60,7 +60,6 @@ export function readProgress(range: ProgressRange, today: DateKey) {
     swim: sportProgress(activities, 'swim', window, historyStart),
     pace: paceTrend(activities, window),
     bestTimes: bestTimes(activities, window),
-    runsWithoutTimes: runsWithoutTimes(activities, window),
     vo2: vo2Progress(vo2PointsBetween(window.from, today), window),
     weight: weightProgress(allWeights(), goalWeightKg, window),
     goalWeightKg,

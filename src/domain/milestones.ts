@@ -4,7 +4,7 @@
  * so a deleted or corrected session can never leave a false record behind.
  */
 import { TUNABLES } from '../config/tunables';
-import { effortsAt, RACE_DISTANCES } from './bestTimes';
+import { effortsAt, RACE_DISTANCES, type RaceDistance } from './bestTimes';
 import { addDays, daysBetween, type DateKey } from './dates';
 import type { FoodDay, Sport, TrainingActivity } from './progress';
 import type { Pr } from './review';
@@ -61,6 +61,23 @@ function record(id: string, kind: MilestoneKind, title: string, rows: readonly D
   return [{ id, kind, title, value, detail: was === null || was === value ? null : `was ${was}`, date: best.date }];
 }
 
+/** Your best at one race distance. A first half marathon is a milestone by itself, so this doesn't wait for several. */
+function fastestRun(distance: RaceDistance, activities: readonly TrainingActivity[]): Milestone[] {
+  const efforts = effortsAt(activities, distance);
+  const [best] = record(`${FASTEST_RUN}${distance.id}`, 'run', `Fastest ${FASTEST_NAMES[distance.id]}`, efforts.map((e) => ({ date: e.date, value: e.sec })), formatDuration, 'lower', 1);
+  if (!best) return [];
+  const estimated = efforts.some((e) => e.estimated && e.date === best.date);
+  return [estimated ? { ...best, value: `~${best.value}`, detail: 'from average pace' } : best];
+}
+
+const FASTEST_RUN = 'best-';
+const FASTEST_NAMES: Record<RaceDistance['id'], string> = { oneK: '1K', mile: 'mile', fiveK: '5K', tenK: '10K', half: 'half marathon', marathon: 'marathon' };
+
+/** The fastest-run records, which the Milestones screen lists together from 1K to marathon. */
+export function isFastestRun(m: Milestone): boolean {
+  return m.id.startsWith(FASTEST_RUN);
+}
+
 const SPORT_TOTALS: Record<Sport, { convert: (meters: number) => number; unit: string; verb: string }> = {
   run: { convert: metersToMiles, unit: 'mi', verb: 'run' },
   cycling: { convert: metersToMiles, unit: 'mi', verb: 'ridden' },
@@ -94,12 +111,7 @@ export function findMilestones(input: MilestoneInput): { reached: Milestone[]; n
 
   const reached = [
     ...record('longest-run', 'run', 'Longest run', distances('run'), miles),
-    ...(of('run').length < t.minSessions
-      ? []
-      : RACE_DISTANCES.flatMap((d) =>
-          // A first half marathon is a milestone by itself, so these don't wait for several.
-          record(`best-${d.id}`, 'run', `Fastest ${d.id === 'mile' ? 'mile' : d.id === 'half' || d.id === 'marathon' ? d.label.toLowerCase() : d.label}`, effortsAt(input.activities, d).map((e) => ({ date: e.date, value: e.sec })), formatDuration, 'lower', 1),
-        )),
+    ...(of('run').length < t.minSessions ? [] : RACE_DISTANCES.flatMap((d) => fastestRun(d, input.activities))),
     ...record('longest-ride', 'cycling', 'Longest ride', distances('cycling'), miles),
     ...record(
       'fastest-ride',
@@ -202,8 +214,16 @@ export function isNewMilestone(m: Milestone, today: DateKey): boolean {
   return daysBetween(m.date, today) < TUNABLES.milestones.newForDays;
 }
 
-/** The newest few, one per kind, so a good week in the gym doesn't crowd out everything else. */
+/**
+ * The newest few, one per kind, so a good week in the gym doesn't crowd out everything else.
+ * Fastest runs each count separately: a new 5K record must not hide the mile.
+ */
 export function highlights(reached: readonly Milestone[], count: number = TUNABLES.milestones.shownOnProgress): Milestone[] {
-  const kinds = new Set<MilestoneKind>();
-  return reached.filter((m) => !kinds.has(m.kind) && kinds.add(m.kind)).slice(0, count);
+  const seen = new Set<string>();
+  return reached
+    .filter((m) => {
+      const group = isFastestRun(m) ? m.id : m.kind;
+      return !seen.has(group) && seen.add(group);
+    })
+    .slice(0, count);
 }
