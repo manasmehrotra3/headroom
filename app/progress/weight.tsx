@@ -1,4 +1,4 @@
-import { desc, isNotNull } from 'drizzle-orm';
+import { and, gte, lte, desc, isNotNull } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useState } from 'react';
 import { Alert } from 'react-native';
@@ -27,7 +27,7 @@ export default function WeightScreen() {
           <WeightTrendChart data={data} />
           <GoalCard data={data} />
           <LogWeighIn />
-          <RecentWeighIns />
+          <RecentWeighIns from={data.window.from} to={data.window.to} />
         </>
       )}
     </DetailScreen>
@@ -105,8 +105,8 @@ function LogWeighIn() {
   );
 }
 
-function RecentWeighIns() {
-  const { data: rows } = useLiveQuery(db.select().from(bodyMeasurements).where(isNotNull(bodyMeasurements.weightKg)).orderBy(desc(bodyMeasurements.measuredAt)).limit(10));
+function RecentWeighIns({ from, to }: { from: string; to: string }) {
+  const { data: rows } = useLiveQuery(db.select().from(bodyMeasurements).where(and(isNotNull(bodyMeasurements.weightKg), gte(bodyMeasurements.date, from), lte(bodyMeasurements.date, to))).orderBy(desc(bodyMeasurements.measuredAt)).limit(10), [from, to]);
   if (rows.length === 0) return null;
 
   const confirmDelete = (id: number) =>

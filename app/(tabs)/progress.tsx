@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import type { ProgressData } from '@/db/repos/progressRepo';
-import { todayKey, weekdayOf } from '@/domain/dates';
+import { todayKey } from '@/domain/dates';
 import { highlights } from '@/domain/milestones';
 import { PROGRESS_RANGES, progressHeadline, SPORTS, type NutrientProgress, type ProgressRange } from '@/domain/progress';
 import { kgToLb } from '@/domain/units';
@@ -13,12 +13,16 @@ import { changeText, formatPeriod, previousLabel, SPORT_STYLES, sportChange } fr
 import { MilestoneRow } from '@/features/progress/MilestoneRow';
 import { ProgressTile } from '@/features/progress/ProgressTile';
 import { useMilestones, useProgress } from '@/features/progress/useProgress';
-import { WeeklyReview } from '@/features/progress/WeeklyReview';
+import { eq } from 'drizzle-orm';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { db } from '@/db/client';
+import { syncState, settings } from '@/db/schema';
+import { SNAPSHOT } from '@/sync/weeklyReview';
 import { ListGroup, SectionHeader, SegmentedControl } from '@/ui/cards';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ScallopBadge } from '@/ui/expressive';
 import { formatHoursMinutes, formatMonthDay } from '@/ui/format';
-import { M3Enter, M3Expand, M3Pressable } from '@/ui/motion';
+import { M3Enter, M3Pressable } from '@/ui/motion';
 import { ScrubChart, Sparkline } from '@/ui/progressCharts';
 import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
@@ -26,14 +30,16 @@ import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme'
 export default function ProgressTab() {
   const today = todayKey();
   const [range, setRange] = useState<ProgressRange>('12W');
-  const [reviewOpen, setReviewOpen] = useState(weekdayOf(today) === 'sun');
+  const { data: snapshots } = useLiveQuery(db.select().from(syncState).where(eq(syncState.key, SNAPSHOT)));
+  const { data: preferences } = useLiveQuery(db.select().from(settings));
+  const saved = snapshots[0]?.value && preferences[0]?.weeklyReviewEnabled ? JSON.parse(snapshots[0].value) : null;
   const data = useProgress(range, today);
 
   return (
     <Screen bottomInset>
       <TabHeader
         title="Progress"
-        calendar={{ label: 'Training calendar', onPress: () => router.push('/progress/calendar') }}
+        calendar={{ label: 'Training calendar', onPress: () => router.push({ pathname: '/progress/calendar', params: { range } }) }}
       />
 
       <View style={{ marginBottom: space.md }}>
@@ -53,31 +59,31 @@ export default function ProgressTab() {
         <BestTimes data={data} onPress={() => router.push({ pathname: '/progress/[sport]', params: { sport: 'run', range } })} />
         <FoodCard data={data} />
         <Text style={styles.footnote}>
-          Distance and food are compared with {previousLabel(data.window)}. Weight, VO2 max and strength are measured from the start of the range.
+          {range === 'YTD' ? 'January 1 through today, including food logged today. Weekly averages use elapsed days after the first week.' :
+            `Distance and food are compared with ${previousLabel(data.window)}. Weight, VO2 max and strength are measured from the start of the range.`}
         </Text>
       </M3Enter>
 
       <M3Enter index={4}>
-        <Milestones />
+        <Milestones ytd={range === 'YTD'} />
       </M3Enter>
 
       <M3Enter index={5} layout>
         <SectionLabel>Weekly review</SectionLabel>
-        {reviewOpen ? (
-          <M3Expand>
-            <WeeklyReview />
-          </M3Expand>
-        ) : (
-          <Button variant="secondary" label="Open this week's review" onPress={() => setReviewOpen(true)} />
-        )}
+        {saved ? <Card>
+          <Body>{saved.observation}</Body>
+          <Body dim>{saved.focus}</Body>
+          <Button label={'Review · ' + formatMonthDay(saved.end)} onPress={() => router.push({ pathname: '/progress/review', params: { scheduled: 'yes' } })} />
+        </Card> : null}
+        <Button variant="secondary" label="Review the past seven days" onPress={() => router.push('/progress/review')} />
       </M3Enter>
 
       <SectionLabel>More</SectionLabel>
       <RowGroup>
-        <RowLink label="Training calendar" onPress={() => router.push('/progress/calendar')} />
+        <RowLink label="Training calendar" onPress={() => router.push({ pathname: '/progress/calendar', params: { range } })} />
         <RowLink label="Race predictor" onPress={() => router.push('/progress/predictor')} />
         <RowLink label="Log a weigh-in" onPress={() => router.push('/progress/weight')} />
-        <RowLink label="Run history" onPress={() => router.push('/insights/runs')} />
+        <RowLink label="All workout history" onPress={() => router.push({ pathname: '/insights/runs', params: { range } })} />
         <RowLink label="Progress photos" onPress={() => router.push('/edit/photos')} />
       </RowGroup>
     </Screen>
@@ -85,10 +91,10 @@ export default function ProgressTab() {
 }
 
 /** The latest few. Opens the full list with what is coming up. */
-function Milestones() {
+function Milestones({ ytd }: { ytd: boolean }) {
   const today = todayKey();
-  const { reached } = useMilestones(today);
-  const open = () => router.push('/progress/milestones');
+  const { reached } = useMilestones(today, ytd);
+  const open = () => router.push({ pathname: '/progress/milestones', params: { range: ytd ? 'YTD' : 'all' } });
   return (
     <>
       <SectionHeader title="Milestones" action={{ label: 'See all', onPress: open }} />
@@ -169,7 +175,7 @@ function Tiles({ data }: { data: ProgressData }) {
         label={s.title}
         value={p.sessions ? s.distance(p.metersPerWeek) : '—'}
         unit={p.sessions ? `${s.unit}/wk` : undefined}
-        change={sportChange(p) ?? (p.sessions ? 'No earlier data' : 'None in this range')}
+        change={range === 'YTD' ? p.sessions + ' sessions this year' : sportChange(p) ?? (p.sessions ? 'No earlier data' : 'None in this range')}
         status={p.status}
         onPress={() => router.push({ pathname: '/progress/[sport]', params: { sport, range } })}
       >
@@ -186,7 +192,7 @@ function Tiles({ data }: { data: ProgressData }) {
       value={vo2.latest === null ? '—' : vo2.latest.toFixed(1)}
       change={vo2.change === null ? 'Not enough readings' : changeText(vo2.change, Math.abs(vo2.change).toFixed(1))}
       status={vo2.status}
-      onPress={() => router.push('/insights/vo2')}
+      onPress={() => router.push({ pathname: '/insights/vo2', params: { range: data.window.range } })}
     >
       <Sparkline values={vo2.points.map((p) => p.vo2Max)} color={colors.tertiary} />
     </ProgressTile>,

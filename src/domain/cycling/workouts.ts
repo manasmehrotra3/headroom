@@ -158,7 +158,7 @@ export function buildEasySpin(targetMin: number, indoor = true): BikePlan {
   return finish(
     'recovery',
     'Easy spin',
-    [{ label: 'easy, high cadence', kind: 'endurance', minutes: round5(targetMin), zone: 'z1', cadence: TUNABLES.cycling.cadence.endurance }],
+    [{ label: 'easy, high cadence', kind: 'endurance', minutes: Math.min(targetMin, round5(targetMin)), zone: 'z1', cadence: TUNABLES.cycling.cadence.endurance }],
     indoor,
   );
 }

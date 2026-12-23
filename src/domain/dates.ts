@@ -31,6 +31,10 @@ export function toDateKey(date: Date): DateKey {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
+export function startOfYear(date: DateKey): DateKey {
+  return date.slice(0, 4) + '-01-01';
+}
+
 /** Local midnight of the given day. */
 export function fromDateKey(key: DateKey): Date {
   const [year, month, day] = key.split('-').map(Number);

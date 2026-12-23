@@ -1,8 +1,9 @@
 import { TUNABLES } from '../../config/tunables';
 import { METERS_PER_MILE } from '../units';
+import type { RaceContext } from '../plan/race';
 import type { Paces } from './vdot';
 
-export type RunFocus = 'tempo' | 'intervals' | 'strides' | 'easy';
+export type RunFocus = 'race_pace' | 'tempo' | 'intervals' | 'strides' | 'easy';
 
 export interface RunStep {
   label: string;
@@ -30,6 +31,36 @@ const round5 = (x: number) => Math.max(5, Math.round(x / 5) * 5);
 /** The quality session rotates so each 3-week block has tempo, intervals and strides. */
 export function qualityFocusForWeek(weekIndex: number): RunFocus {
   return (['tempo', 'intervals', 'strides'] as const)[((weekIndex % 3) + 3) % 3];
+}
+
+// Bound race-pace practice by current fitness. A faster aspiration never sets training pace.
+export function raceQualityRun(race: RaceContext, minutes: number, paces: Paces | null, week: number): RunPlan {
+  const { type, goalTimeSec } = race.race;
+  const full = type === 'marathon';
+  const half = type === 'half_marathon';
+  if (race.phase === 'race_week' || minutes < 25) return buildEasyRun(Math.min(25, minutes), paces, false);
+  if (race.phase === 'taper') return buildQualityRun('strides', Math.min(30, minutes), paces);
+  if (race.phase === 'base') return buildQualityRun(week % 2 ? 'strides' : 'tempo', minutes, paces);
+  if (!full && !half) {
+    return buildQualityRun(type === 'five_k' || race.phase === 'peak' ? 'intervals' : 'tempo', minutes, paces);
+  }
+  if (race.phase === 'build' && week % 2 === 0) return buildQualityRun(half ? 'intervals' : 'tempo', minutes, paces);
+  const distance = full ? 42195 : 21097.5;
+  const current = paces ? (full ? paces.marathon : (paces.marathon + paces.tempo) / 2) : null;
+  const goal = goalTimeSec ? goalTimeSec * METERS_PER_MILE / distance : 0;
+  const pace = current === null ? null : Math.max(current, goal);
+  const { warmupMin, cooldownMin } = TUNABLES.running;
+  const available = minutes - warmupMin - cooldownMin;
+  const blocks = race.phase === 'build' || half ? 2 : 1;
+  const block = Math.floor((available - 2 * (blocks - 1)) / blocks);
+  const label = full ? 'Marathon' : 'Half marathon';
+  const steps: RunStep[] = [
+    { label: 'easy warmup', kind: 'warmup', minutes: warmupMin, paceSecPerMile: paces?.easy ?? null },
+    { label: label + ' effort', kind: 'work', minutes: block, reps: blocks, paceSecPerMile: pace },
+  ];
+  if (blocks > 1) steps.push({ label: 'jog between blocks', kind: 'recovery', minutes: 2, paceSecPerMile: paces?.easy ?? null });
+  steps.push({ label: 'easy cooldown', kind: 'cooldown', minutes: cooldownMin, paceSecPerMile: paces?.easy ?? null });
+  return finish('race_pace', label + ' pace practice', steps);
 }
 
 function totalMinutes(steps: RunStep[]): number {
@@ -94,7 +125,7 @@ export function buildQualityRun(focus: RunFocus, targetMin: number, paces: Paces
 
 /** Saturday easy aerobic run. Strides every other week keep the legs turning over. */
 export function buildEasyRun(targetMin: number, paces: Paces | null, withStrides: boolean): RunPlan {
-  const steps: RunStep[] = [{ label: 'easy', kind: 'easy', minutes: round5(targetMin) - (withStrides ? 5 : 0), paceSecPerMile: paces?.easy ?? null }];
+  const steps: RunStep[] = [{ label: 'easy', kind: 'easy', minutes: Math.min(targetMin, round5(targetMin)) - (withStrides ? 5 : 0), paceSecPerMile: paces?.easy ?? null }];
   if (withStrides) {
     steps.push({ label: 'strides (20 s fast, walk back)', kind: 'stride', minutes: 1.25, paceSecPerMile: paces?.repetition ?? null, reps: TUNABLES.running.stridesCount });
   }

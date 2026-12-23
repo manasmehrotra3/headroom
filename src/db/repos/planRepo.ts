@@ -2,7 +2,7 @@
  * Glue between the pure plan engine (src/domain/plan) and the database: gathers the
  * context the rules need, stores the resulting week, and applies moves / sick days.
  */
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 
 import { TUNABLES } from '@/config/tunables';
 import type { BodyArea } from '@/domain/bodyAreas';
@@ -16,9 +16,10 @@ import type { ReadinessBand } from '@/domain/readiness';
 import { reestimateVdot, trainingPaces, vdotFromEasyPace, vdotFromRace, type Paces } from '@/domain/running/vdot';
 import { SESSION_TYPES } from '@/domain/schedule';
 
-import { currentBikeZones, currentRaceContext } from './raceRepo';
+import { RACE_TYPES } from '@/domain/plan/race';
+import { currentBikeZones, currentRaceContext, listRaces } from './raceRepo';
 import { db } from '../client';
-import { activities, planChanges, plannedSessions, runFitness } from '../schema';
+import { activities, syncState, planChanges, plannedSessions, runFitness } from '../schema';
 import { activitiesBetween } from './activityRepo';
 import { loadProfile, loadSchedule, loadSettings } from './profileRepo';
 import { checkinsBetween, dailyMetricsBetween, getCheckin, getDailyMetrics, painStreakDays } from './recoveryRepo';
@@ -121,11 +122,15 @@ export function gatherWeekContext(weekStart: DateKey, today: DateKey = todayKey(
   const lastWeekStart = addDays(weekStart, -7);
   const lastWeekEnd = addDays(weekStart, -1);
 
+  const end = addDays(weekStart, 6);
+  const current = db.select({ type: activities.type, durationSec: activities.durationSec, rpe: activities.rpe })
+    .from(activities).where(and(gte(activities.date, weekStart), lte(activities.date, today < end ? today : end), isNull(activities.duplicateOf))).all();
+  const logged = (type: string) => current.reduce((total, a) => total + (a.type === type ? a.durationSec : 0), 0) / 60;
   const lastWeekRuns = activitiesBetween(lastWeekStart, lastWeekEnd).filter((a) => a.type === 'run' && a.duplicateOf === null);
   const lastWeekPlannedRows = db.select().from(plannedSessions).where(eq(plannedSessions.weekStart, lastWeekStart)).all();
   const lastQuality = lastWeekPlannedRows.find((r) => r.sessionType === 'run_quality');
   const lastEasy = lastWeekPlannedRows.find((r) => r.sessionType === 'run_easy');
-  const lastWeekHadQuality = lastQuality?.status === 'done' || lastWeekRuns.some((a) => (a.avgHr ?? 0) > 0 && a.rpe !== null && a.rpe >= 7);
+  const lastWeekHadQuality = (lastQuality?.status === 'done' && lastQuality.detail.focus !== 'easy') || lastWeekRuns.some((a) => (a.avgHr ?? 0) > 0 && a.rpe !== null && a.rpe >= 7);
 
   const metrics = getDailyMetrics(addDays(today, -1)) ?? getDailyMetrics(today);
   const recent = dailyMetricsBetween(addDays(today, -(TUNABLES.readiness.lowDaysWindow - 1)), today);
@@ -156,7 +161,14 @@ export function gatherWeekContext(weekStart: DateKey, today: DateKey = todayKey(
     painStreaks,
     paces: currentPaces(),
     bikeZones: currentBikeZones(),
-    race: currentRaceContext(today),
+    race: currentRaceContext(weekStart > today ? weekStart : today),
+    races: listRaces(),
+    completedRunMin: logged('run'),
+    completedBikeMin: logged('cycling'),
+    completedQuality: current.some((a) => a.type === 'run' && (a.rpe ?? 0) >= 7) ||
+      weekSessions(weekStart).some((s) => s.status === 'done' && s.sessionType === 'run_quality' && s.detail.kind === 'run' && s.detail.focus !== 'easy'),
+    priorityDate: db.select().from(syncState).where(eq(syncState.key, 'reviewPriority')).get()?.value,
+    easyRunDate: db.select().from(syncState).where(eq(syncState.key, 'reviewEasyRun')).get()?.value,
     useRaceTemplate: loadSettings().useRaceTemplate,
   };
 }
@@ -259,8 +271,9 @@ export function rebuildUpcomingDays(weekStart: DateKey, today: DateKey = todayKe
 /** Both the current week and the one after it, after a template change. */
 export function rebuildFromToday(today: DateKey = todayKey()): void {
   rebuildUpcomingDays(startOfWeek(today), today);
-  const next = addDays(startOfWeek(today), 7);
-  if (weekSessions(next).length > 0) rebuildUpcomingDays(next, today);
+  const future = db.selectDistinct({ week: plannedSessions.weekStart }).from(plannedSessions)
+    .where(gte(plannedSessions.weekStart, addDays(startOfWeek(today), 7))).orderBy(asc(plannedSessions.weekStart)).all();
+  for (const { week } of future) rebuildUpcomingDays(week, today);
 }
 
 /** Applies the morning check-in and readiness to today's session. */
@@ -299,14 +312,20 @@ export function setSessionStatus(id: number, status: SessionStatus, activityId?:
 export function linkActivitiesToSessions(from: DateKey, to: DateKey): void {
   const rows = db.select().from(plannedSessions).where(and(gte(plannedSessions.date, from), lte(plannedSessions.date, to), eq(plannedSessions.status, 'planned'))).all();
   for (const row of rows) {
-    const kind = SESSION_TYPES[row.sessionType].kind;
-    if (kind !== 'run' && kind !== 'swim' && kind !== 'tennis' && kind !== 'strength') continue;
+    const sport = SESSION_TYPES[row.sessionType].kind;
+    const kind = sport === 'bike' ? 'cycling' : sport === 'race' ? 'run' : sport;
+    if (kind === 'mobility' || kind === 'rest') continue;
     const match = db
       .select()
       .from(activities)
       .where(and(eq(activities.date, row.date), eq(activities.type, kind)))
       .all()
-      .find((a) => a.duplicateOf === null);
+      .filter((a) => a.duplicateOf === null)
+      .sort((a, b) => b.durationSec - a.durationSec)[0];
+    if (row.sessionType === 'race') {
+      const detail = row.detail as unknown as SessionDetail;
+      if (detail.kind !== 'race' || !match || (match.distanceM ?? 0) < RACE_TYPES[detail.race.type].runM * 0.9) continue;
+    }
     if (match) db.update(plannedSessions).set({ status: 'done', activityId: match.id }).where(eq(plannedSessions.id, row.id)).run();
   }
 }

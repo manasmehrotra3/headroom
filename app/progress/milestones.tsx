@@ -1,4 +1,5 @@
-import { Stack } from 'expo-router';
+import { useState } from 'react';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { RACE_DISTANCES } from '@/domain/bestTimes';
@@ -6,7 +7,7 @@ import { todayKey } from '@/domain/dates';
 import { isFastestRun, type NextMark } from '@/domain/milestones';
 import { MILESTONE_ICONS, MilestoneRow } from '@/features/progress/MilestoneRow';
 import { useMilestones } from '@/features/progress/useProgress';
-import { ListGroup } from '@/ui/cards';
+import { ListGroup, SegmentedControl } from '@/ui/cards';
 import { Body, Card, Screen, SectionLabel } from '@/ui/components';
 import { AnimatedLinearBar } from '@/ui/expressive';
 import { M3Enter } from '@/ui/motion';
@@ -15,7 +16,9 @@ import { colors, font, space, themedStyles, typeface } from '@/ui/theme';
 /** Every record and mark reached, and the ones coming up. */
 export default function MilestonesScreen() {
   const today = todayKey();
-  const { reached, next } = useMilestones(today);
+  const params = useLocalSearchParams<{ range?: string }>();
+  const [range, setRange] = useState<'all' | 'YTD'>(params.range === 'YTD' ? 'YTD' : 'all');
+  const { reached, next } = useMilestones(today, range === 'YTD');
   const others = reached.filter((m) => !isFastestRun(m));
   const fastest = RACE_DISTANCES.flatMap((d) => reached.filter((m) => m.id === `best-${d.id}`));
 
@@ -23,6 +26,7 @@ export default function MilestonesScreen() {
     <>
       <Stack.Screen options={{ title: 'Milestones' }} />
       <Screen edges={['bottom']}>
+        <SegmentedControl options={[{ id: 'all', label: 'All time' }, { id: 'YTD', label: 'YTD' }]} value={range} onChange={setRange} />
         {next.length > 0 ? (
           <M3Enter index={0}>
             <SectionLabel>Next up</SectionLabel>
@@ -58,7 +62,7 @@ export default function MilestonesScreen() {
               <Body dim>Your records show up here after a few sessions.</Body>
             </Card>
           )}
-          <Body dim>Counted from everything recorded in the app. Fastest runs are the quickest stretch inside any run. ~ means the watch sent no time for it, so it comes from that run's average pace.</Body>
+          <Body dim>{range === 'YTD' ? 'Counted from January 1.' : 'Counted from everything recorded in the app.'} Fastest runs are the quickest stretch inside any run. ~ means the watch sent no time for it, so it comes from that run's average pace.</Body>
         </M3Enter>
       </Screen>
     </>

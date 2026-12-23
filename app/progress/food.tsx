@@ -25,8 +25,8 @@ export default function FoodProgressScreen() {
               ['Protein on target', data.food.daysLogged ? `${data.food.protein.daysOnTarget} days` : null],
             ]}
           />
-          <Body dim>Days with nothing logged show as a gap and are left out of averages. Today joins once it is over.</Body>
-          <RowLink label="Past days" onPress={() => router.push('/food/history')} />
+          <Body dim>Days with nothing logged show as a gap and are left out of averages. {data.window.range === 'YTD' ? 'Year to date includes today’s entries.' : 'Today joins once it is over.'}</Body>
+          <RowLink label="Past days" onPress={() => router.push({ pathname: '/food/history', params: { range: data.window.range } })} />
         </>
       )}
     </DetailScreen>

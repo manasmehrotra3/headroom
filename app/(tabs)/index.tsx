@@ -16,7 +16,6 @@ import { ACWR_LABELS, type AcwrLabel } from '@/domain/load';
 import { raceCountdown, RACE_TYPES } from '@/domain/plan/race';
 import type { PlannedSession, SessionDetail } from '@/domain/plan/types';
 import { READINESS_LABELS, type ReadinessBand } from '@/domain/readiness';
-import { RANGE_DAYS } from '@/domain/trends';
 import { trendArrow, vo2Summary } from '@/domain/vo2';
 import { yearlyGoalsSummary, yearOf, yearStartKey } from '@/domain/yearlyGoals';
 import { TabHeader } from '@/features/navigation/TabHeader';
@@ -87,7 +86,7 @@ export default function TodayTab() {
     db
       .select({ date: dailyMetrics.date, vo2Max: dailyMetrics.vo2Max, steps: dailyMetrics.steps })
       .from(dailyMetrics)
-      .where(gte(dailyMetrics.date, addDays(today, -RANGE_DAYS['6M'])))
+      .where(gte(dailyMetrics.date, addDays(today, -365)))
       .orderBy(asc(dailyMetrics.date)),
   );
   const [notifGranted, setNotifGranted] = useState<boolean | null>(null);

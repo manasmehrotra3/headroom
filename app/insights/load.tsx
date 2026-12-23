@@ -1,13 +1,13 @@
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { activitiesBetween } from '@/db/repos/activityRepo';
 import { getDailyMetrics } from '@/db/repos/recoveryRepo';
-import { addDays, todayKey } from '@/domain/dates';
+import { addDays, daysBetween, startOfYear, todayKey } from '@/domain/dates';
 import { ACWR_LABELS, dailyLoads, type AcwrLabel } from '@/domain/load';
 import { formatDuration } from '@/domain/units';
-import { Chip, type Tone } from '@/ui/cards';
+import { SegmentedControl, Chip, type Tone } from '@/ui/cards';
 import { Body, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ScallopBadge } from '@/ui/expressive';
 import { formatMonthDay, formatShortDate } from '@/ui/format';
@@ -25,14 +25,16 @@ const ACWR_TONES: Record<AcwrLabel, Tone> = {
 
 export default function LoadInsight() {
   const today = todayKey();
+  const [range, setRange] = useState<'recent' | 'YTD'>('recent');
+  const from = range === 'YTD' ? startOfYear(today) : addDays(today, -27);
   const [metrics] = useState(() => getDailyMetrics(today));
-  const [recent] = useState(() => activitiesBetween(addDays(today, -27), today).filter((a) => a.duplicateOf === null));
+  const recent = useMemo(() => activitiesBetween(from, today).filter((a) => a.duplicateOf === null), [from, today]);
   const loads = dailyLoads(recent);
   const byDay = new Map(loads.map((l) => [l.date, l.load]));
   const acwr = metrics?.acwr ?? null;
   const label: AcwrLabel = acwr === null ? 'insufficient' : acwr < 0.8 ? 'low' : acwr <= 1.3 ? 'sweet_spot' : acwr <= 1.5 ? 'caution' : 'high';
-  const days28 = Array.from({ length: 28 }, (_, i) => addDays(today, i - 27));
-  const dailySeries = days28.map((d) => Math.round(byDay.get(d) ?? 0));
+  const dates = Array.from({ length: daysBetween(from, today) + 1 }, (_, i) => addDays(from, i));
+  const dailySeries = dates.map((d) => Math.round(byDay.get(d) ?? 0));
 
   const badgeBg =
     label === 'sweet_spot'
@@ -73,15 +75,16 @@ export default function LoadInsight() {
         </M3Enter>
 
         <M3Enter index={1}>
-          <ScrubChart
-            title="Daily load, last 28 days"
-            headline={`${Math.round(metrics?.acuteLoad ?? 0)}`}
-            caption="7-day total load · drag across to inspect any day"
-            kind="bars"
+          <SegmentedControl options={[{ id: 'recent', label: '28 days' }, { id: 'YTD', label: 'YTD' }]} value={range} onChange={setRange} />
+          <ScrubChart key={range}
+            title={range === 'YTD' ? 'Daily load this year' : 'Daily load, last 28 days'}
+            headline={String(range === 'YTD' ? Math.round(loads.reduce((n, d) => n + d.load, 0)) : Math.round(metrics?.acuteLoad ?? 0))}
+            caption={range === 'YTD' ? 'Year-to-date total · drag to inspect each day' : '7-day total load · drag across to inspect any day'}
+            kind={range === 'YTD' && daysBetween(from, today) > 60 ? 'line' : 'bars'}
             series={[{ label: 'Load', color: colors.primary, values: dailySeries }]}
-            labels={days28.map((d) => formatMonthDay(d))}
+            labels={dates.map((d) => formatMonthDay(d))}
             formatAxis={(v) => String(Math.round(v))}
-            describe={(i) => ({ headline: `${dailySeries[i]} load`, caption: formatShortDate(days28[i]) })}
+            describe={(i) => ({ headline: `${dailySeries[i]} load`, caption: formatShortDate(dates[i]) })}
           />
         </M3Enter>
 

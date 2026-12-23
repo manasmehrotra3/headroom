@@ -2,10 +2,10 @@ import { TUNABLES } from '../../config/tunables';
 import { TEMPLATE_FOR_SESSION } from '../../data/workoutTemplates';
 import { bikeFocusForWeek, buildBikeQuality, buildEasySpin, buildLongRide } from '../cycling/workouts';
 import { addDays, WEEKDAYS, weekDates, weekdayOf, type DateKey } from '../dates';
-import { buildEasyRun, buildQualityRun, qualityFocusForWeek } from '../running/workouts';
+import { buildEasyRun, buildQualityRun, qualityFocusForWeek, raceQualityRun } from '../running/workouts';
 import { SESSION_TYPES, isLongSession, type SessionType } from '../schedule';
 import { buildSwim, swimTargetMin } from '../swimming/workouts';
-import { raceWeekSchedule } from './race';
+import { RACE_TYPES, raceWeekSchedule } from './race';
 import type { DetailContext, PlannedSession, SessionDetail, WeekContext } from './types';
 
 /** Minutes each session type aims for before any rule adjusts it. */
@@ -47,6 +47,7 @@ export function baseTargetMin(type: SessionType, ctx: Pick<WeekContext, 'lastWee
       return 90;
     case 'mobility':
       return 15;
+    case 'race':
     case 'rest':
       return 0;
   }
@@ -56,6 +57,9 @@ export function detailFor(type: SessionType, targetMin: number, ctx: DetailConte
   const phase = ctx.race?.phase ?? 'off_season';
   switch (type) {
     case 'run_quality':
+      if (ctx.race && RACE_TYPES[ctx.race.race.type].discipline === 'run') {
+        return raceQualityRun(ctx.race, targetMin, ctx.paces, ctx.weekIndex);
+      }
       return buildQualityRun(qualityFocusForWeek(ctx.weekIndex), targetMin, ctx.paces);
     case 'run_easy':
       return buildEasyRun(targetMin, ctx.paces, ctx.weekIndex % 2 === 1);
@@ -82,6 +86,9 @@ export function detailFor(type: SessionType, targetMin: number, ctx: DetailConte
       return { kind: 'mobility', templateId: TEMPLATE_FOR_SESSION.mobility! };
     case 'tennis':
       return { kind: 'tennis' };
+    case 'race':
+      if (ctx.race) return { kind: 'race', race: ctx.race.race };
+      throw new Error('A race requires a calendar entry');
     case 'rest':
       return { kind: 'rest' };
   }
@@ -89,7 +96,9 @@ export function detailFor(type: SessionType, targetMin: number, ctx: DetailConte
 
 export function makeSession(date: DateKey, weekStart: DateKey, type: SessionType, ctx: WeekContext): PlannedSession {
   const targetMin = baseTargetMin(type, ctx);
-  return { date, weekStart, sessionType: type, status: 'planned', variant: 'normal', targetMin, detail: detailFor(type, targetMin, ctx), reason: '', movedFrom: null, addOn: false };
+  const detail = detailFor(type, targetMin, ctx);
+  const duration = type === 'run_quality' && ctx.race && detail.kind === 'run' ? detail.totalMin : targetMin;
+  return { date, weekStart, sessionType: type, status: 'planned', variant: 'normal', targetMin: duration, detail, reason: '', movedFrom: null, addOn: false };
 }
 
 /** The week that applies: your own template, or the race template when a race is booked. */
@@ -110,6 +119,7 @@ export const isSwim = (s: PlannedSession) => SESSION_TYPES[s.sessionType].kind =
 export const isEndurance = (s: PlannedSession) => SESSION_TYPES[s.sessionType].endurance;
 export const isStrength = (s: PlannedSession) => SESSION_TYPES[s.sessionType].kind === 'strength';
 export const isHeavyLower = (s: PlannedSession) => SESSION_TYPES[s.sessionType].heavyLower && s.status === 'planned';
+export const isReserved = (s: PlannedSession) => s.detail.kind === 'race' || (s.detail.kind === 'rest' && !!s.detail.raceBuffer);
 export const isFreeDay = (s: PlannedSession) => s.sessionType === 'rest' || s.sessionType === 'mobility';
 export const isLong = (s: PlannedSession) => isLongSession(s.sessionType);
 

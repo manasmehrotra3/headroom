@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ScrollView, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { addDays, type DateKey } from '@/domain/dates';
+import { addDays, startOfYear, type DateKey } from '@/domain/dates';
 import { dayIndex, inRange, RANGE_DAYS, stepsSeries, TREND_RANGES, type DatedValue, type TrendRange } from '@/domain/trends';
 import { kgToLb } from '@/domain/units';
 import { weightTrend } from '@/domain/weightTrend';
@@ -31,10 +31,10 @@ export function TrendsCard({
   const [page, setPage] = useState(0);
   const scrollProgress = useSharedValue(0);
 
-  const anchor = addDays(today, -RANGE_DAYS[range]);
+  const anchor = range === 'YTD' ? startOfYear(today) : addDays(today, -RANGE_DAYS[range]);
   const label = (date: DateKey) => (range === '6M' ? formatMonth(date) : formatMonthDay(date));
 
-  const trend = weightTrend(weighIns).filter((p) => p.date >= anchor && p.date <= today);
+  const trend = weightTrend(range === 'YTD' ? weighIns.filter((w) => w.date >= anchor) : weighIns).filter((p) => p.date >= anchor && p.date <= today);
   const weightPoints = trend.map((p) => ({ x: dayIndex(anchor, p.date), value: Math.round(kgToLb(p.averageKg) * 10) / 10, label: label(p.date) }));
   const weightDots = trend.map((p) => ({ x: dayIndex(anchor, p.date), value: kgToLb(p.weightKg) }));
 

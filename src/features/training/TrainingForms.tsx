@@ -43,7 +43,7 @@ export function EquipmentForm({ value, onChange }: { value: EquipmentId[]; onCha
   );
 }
 
-const SESSION_OPTIONS = SESSION_TYPE_IDS.map((id) => ({ id, label: SESSION_TYPES[id].label }));
+const SESSION_OPTIONS = SESSION_TYPE_IDS.filter((id) => id !== 'race').map((id) => ({ id, label: SESSION_TYPES[id].label }));
 
 export function ScheduleForm({ value, onChange }: { value: WeekSchedule; onChange: (schedule: WeekSchedule) => void }) {
   const [openDay, setOpenDay] = useState<Weekday | null>(null);

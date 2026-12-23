@@ -3,6 +3,7 @@
  * morning digest / evening preview. Everything is scheduled on the phone; nothing goes online.
  */
 import * as Notifications from 'expo-notifications';
+import { weeklyTrigger, type ReviewSchedule } from '@/domain/coaching';
 import { Platform } from 'react-native';
 
 const CHANNEL_REST = 'rest-timer';
@@ -10,6 +11,7 @@ const CHANNEL_DIGEST = 'daily-digest';
 
 export const NOTIFICATION_IDS = {
   rest: 'rest-timer',
+  weekly: 'weekly-review',
   morning: 'morning-digest',
   evening: 'evening-preview',
 } as const;
@@ -78,4 +80,16 @@ export async function scheduleDaily(id: string, hour: number, minute: number, ti
 
 export async function cancelDaily(id: string): Promise<void> {
   await Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined);
+}
+
+export async function scheduleReview(settings: ReviewSchedule, granted: boolean) {
+  const identifier = NOTIFICATION_IDS.weekly;
+  const trigger = weeklyTrigger(settings);
+  await Notifications.cancelScheduledNotificationAsync(identifier);
+  if (!trigger || !granted) return;
+  await Notifications.scheduleNotificationAsync({
+    identifier,
+    content: { title: 'Weekly training review', body: 'See your progress and choose a focus for the next seven days.', data: { review: true } },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, ...trigger, channelId: CHANNEL_DIGEST },
+  });
 }

@@ -24,13 +24,14 @@ const STATUS: Record<PlannedSession['status'], { label: string; tone: Tone }> = 
 };
 
 export function shortSessionTitle(session: PlannedSession): string {
+  if (session.detail.kind === 'race') return session.detail.race.name;
   if (session.detail.kind === 'run' || session.detail.kind === 'bike' || session.detail.kind === 'swim') return session.detail.title;
   const label = SESSION_TYPES[session.sessionType].label;
   const rest = label.includes(':') ? label.slice(label.indexOf(':') + 1).trim() : label;
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
-const KIND_NAMES = { strength: 'Strength', run: 'Run', bike: 'Ride', swim: 'Swim', tennis: 'Tennis', mobility: 'Mobility', rest: 'Rest' } as const;
+const KIND_NAMES = { race: 'Race', strength: 'Strength', run: 'Run', bike: 'Ride', swim: 'Swim', tennis: 'Tennis', mobility: 'Mobility', rest: 'Rest' } as const;
 
 export function WeekList({ sessions, today }: { sessions: PlannedSession[]; today: DateKey }) {
   const [upcomingOnly, setUpcomingOnly] = useState(true);
@@ -66,7 +67,7 @@ export function WeekList({ sessions, today }: { sessions: PlannedSession[]; toda
                 icon={<Icon color={isToday ? colors.onPrimary : colors.onSurface} size={21} />}
                 title={shortSessionTitle(session)}
                 subtitle={`${formatShortDate(session.date)} · ${KIND_NAMES[kind]}${session.variant !== 'normal' ? ` · ${session.variant}` : ''}`}
-                value={session.sessionType === 'rest' ? '—' : `${session.targetMin} min`}
+                value={!session.targetMin ? '—' : `${session.targetMin} min`}
                 caption={status.label}
                 captionTone={status.tone}
                 highlight={isToday}

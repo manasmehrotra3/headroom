@@ -107,7 +107,7 @@ function SportDetail({ sport, data }: { sport: Sport; data: ProgressData }) {
         </>
       ) : null}
 
-      {sport === 'run' ? <RowLink label="Full run history" onPress={() => router.push('/insights/runs')} /> : null}
+      <RowLink label="Full workout history" onPress={() => router.push({ pathname: '/insights/runs', params: { sport, range: data.window.range } })} />
     </>
   );
 }

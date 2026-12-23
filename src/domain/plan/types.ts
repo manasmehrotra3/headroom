@@ -8,7 +8,7 @@ import type { RunPlan } from '../running/workouts';
 import type { SessionType, WeekSchedule } from '../schedule';
 import type { Variant } from '../strength/workoutBuilder';
 import type { SwimPlan } from '../swimming/workouts';
-import type { RaceContext } from './race';
+import type { Race, RaceContext } from './race';
 
 export type SessionStatus = 'planned' | 'done' | 'skipped' | 'sick' | 'travel' | 'dropped';
 
@@ -19,7 +19,8 @@ export type SessionDetail =
   | { kind: 'strength'; templateId: string }
   | { kind: 'mobility'; templateId: string }
   | { kind: 'tennis' }
-  | { kind: 'rest' };
+  | { kind: 'race'; race: Race }
+  | { kind: 'rest'; raceBuffer?: boolean };
 
 export interface PlannedSession {
   /** Database id once stored; undefined while being built. */
@@ -62,6 +63,12 @@ export interface WeekContext extends DetailContext {
   /** Actual running and riding minutes last week (0 if none). */
   lastWeekRunMin: number;
   lastWeekBikeMin: number;
+  completedRunMin?: number;
+  completedBikeMin?: number;
+  completedQuality?: boolean;
+  races?: Race[];
+  easyRunDate?: DateKey;
+  priorityDate?: DateKey;
   /** Whether last week included a quality (intensity) run that was done. */
   lastWeekHadQuality: boolean;
   /** Planned minutes carried from last week, so volume grows gradually. */

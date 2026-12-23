@@ -8,7 +8,7 @@ import { groupLogsByDay } from '@/domain/nutrition/history';
 import type { FoodDay } from '@/domain/progress';
 import { generateMealPlan, groceryList, swapCandidates, type GroceryLine, type PlannedMeal, type Preferences } from '@/domain/nutrition/mealPlan';
 import { recipeMacros } from '@/domain/nutrition/recipe';
-import { computeTargets, recalcAdjustment, targetsForDay, type DayType, type Targets } from '@/domain/nutrition/targets';
+import { computeTargets, isMaintenance, recalcAdjustment, targetsForDay, type DayType, type Targets } from '@/domain/nutrition/targets';
 import { addMacros, scale, ZERO_MACROS, type FoodItem, type LogSlot, type Macros, type MealSlot } from '@/domain/nutrition/types';
 import { SESSION_TYPES } from '@/domain/schedule';
 import { weightTrend } from '@/domain/weightTrend';
@@ -31,7 +31,7 @@ import {
   recipes,
   settings as settingsTable,
 } from '../schema';
-import { loadProfile } from './profileRepo';
+import { loadProfile, loadSettings } from './profileRepo';
 
 export type FoodRow = typeof foods.$inferSelect;
 export type ServingRow = typeof foodServings.$inferSelect;
@@ -255,7 +255,7 @@ function trendWeightKg(date: DateKey): number | null {
 function baseInputs(date: DateKey) {
   const profile = loadProfile();
   if (!profile) return null;
-  return { sex: profile.sex, age: ageInYear(profile.birthYear), heightCm: profile.heightCm, weightKg: trendWeightKg(date) ?? profile.startWeightKg, goalWeightKg: profile.goalWeightKg, dailyActivity: profile.dailyActivity };
+  return { objective: loadSettings().nutritionObjective, sex: profile.sex, age: ageInYear(profile.birthYear), heightCm: profile.heightCm, weightKg: trendWeightKg(date) ?? profile.startWeightKg, goalWeightKg: profile.goalWeightKg, dailyActivity: profile.dailyActivity };
 }
 
 /** Creates the first targets, and every 14 days reviews them against the weight trend. */
@@ -263,7 +263,7 @@ export function ensureNutritionTargets(date: DateKey = todayKey()): void {
   const inputs = baseInputs(date);
   if (!inputs) return;
   const latest = latestTargets(date);
-  if (!latest) {
+  if (!latest || (isMaintenance(inputs) && (latest.deficitKcal !== 0 || latest.adjustKcal !== 0)) || (!isMaintenance(inputs) && latest.deficitKcal === 0)) {
     const t = computeTargets(inputs, 0);
     db.insert(nutritionTargets).values({ effectiveFrom: date, ...t, adjustKcal: 0 }).run();
     return;
@@ -278,7 +278,9 @@ export function recalcTargets(date: DateKey, since: DateKey, currentAdjust: numb
   if (!inputs) return 'No profile.';
   const start = trendWeightKg(since);
   const end = trendWeightKg(date);
-  const { adjustKcal, reason } = start !== null && end !== null ? recalcAdjustment(start, end, daysBetween(since, date), currentAdjust) : { adjustKcal: currentAdjust, reason: 'Not enough weigh-ins to judge the trend; targets kept.' };
+  const { adjustKcal, reason } = isMaintenance(inputs)
+    ? { adjustKcal: 0, reason: 'No adjustment during maintenance.' }
+    : start !== null && end !== null ? recalcAdjustment(start, end, daysBetween(since, date), currentAdjust) : { adjustKcal: currentAdjust, reason: 'Not enough weigh-ins to judge the trend; targets kept.' };
   const t = computeTargets(inputs, adjustKcal);
   db.insert(nutritionTargets).values({ effectiveFrom: date, ...t, adjustKcal, reason: `${t.reason} ${reason}` }).run();
   return reason;
@@ -289,7 +291,7 @@ type SessionKind = Pick<typeof plannedSessions.$inferSelect, 'status' | 'session
 function dayTypeOf(session: SessionKind | undefined): DayType {
   if (!session || session.status === 'sick' || session.status === 'travel') return 'rest';
   const kind = SESSION_TYPES[session.sessionType].kind;
-  if (kind === 'run' || kind === 'tennis') return 'training';
+  if (kind === 'run' || kind === 'race' || kind === 'tennis') return 'training';
   if (kind === 'rest' || kind === 'mobility') return 'rest';
   return 'normal';
 }

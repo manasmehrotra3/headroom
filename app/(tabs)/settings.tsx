@@ -111,7 +111,7 @@ export default function SettingsTab() {
           <RowLink icon={<ProgressIcon color={colors.primary} size={18} />} label="VO2 max" value={latestVo2 ? latestVo2.toFixed(1) : 'none yet'} onPress={() => router.push('/edit/vo2')} />
           <RowLink icon={<ProgressIcon color={colors.primary} size={18} />} label="Yearly distance goals" value={yearlyGoalsValue} onPress={() => router.push('/edit/yearly-goals')} />
           <RowLink icon={<TodayIcon color={colors.primary} size={18} />} label="Races & race plan" onPress={() => router.push('/edit/races')} />
-          <RowLink icon={<RunIcon color={colors.primary} size={18} />} label="Run history" onPress={() => router.push('/insights/runs')} />
+          <RowLink icon={<RunIcon color={colors.primary} size={18} />} label="Run history" onPress={() => router.push({ pathname: '/insights/runs', params: { sport: 'run' } })} />
           <RowLink icon={<TrainIcon color={colors.primary} size={18} />} label="Exercise library" onPress={() => router.push('/exercises')} />
         </RowGroup>
       </M3Enter>
@@ -125,7 +125,7 @@ export default function SettingsTab() {
             value={current?.dataSource === 'mock' ? 'demo data' : current?.dataSource === 'garmin_api' ? 'Garmin direct' : current?.healthConnectConnected ? 'connected' : 'not connected'}
             onPress={() => router.push('/edit/health')}
           />
-          <RowLink icon={<TodayIcon color={colors.tertiary} size={18} />} label="Notifications" value={notificationMinutes === null ? undefined : formatTimeOfDay12h(notificationMinutes)} onPress={() => router.push('/edit/notifications')} />
+          <RowLink icon={<TodayIcon color={colors.tertiary} size={18} />} label="Coaching & notifications" value={notificationMinutes === null ? undefined : formatTimeOfDay12h(notificationMinutes)} onPress={() => router.push('/edit/notifications')} />
           <RowLink icon={<CalendarIcon color={colors.tertiary} size={18} />} label="Sleep & step goals" onPress={() => router.push('/edit/routine')} />
           <RowLink icon={<ProgressIcon color={colors.tertiary} size={18} />} label="Progress photos" onPress={() => router.push('/edit/photos')} />
           <RowLink icon={<GearIcon color={colors.tertiary} size={18} />} label="Backup & restore" onPress={() => router.push('/edit/backup')} />

@@ -210,7 +210,7 @@ export function estimateRaceTime(type: RaceType, input: { vdot: number | null; b
   }
 
   const swimSec = input.swimPaceSecPer100m === null ? null : (spec.swimM / 100) * input.swimPaceSecPer100m;
-  if (swimSec === null) caveats.push('Swim is not tracked yet, so the total leaves it out.');
+  if (swimSec === null) caveats.push('Record a recent swim with distance to estimate the total.');
 
   const bikeSec = input.bikeSpeedKmh === null ? null : (spec.bikeM / 1000 / input.bikeSpeedKmh) * 3600;
   if (bikeSec === null) caveats.push('Ride a few times with the watch on and the bike split becomes real.');

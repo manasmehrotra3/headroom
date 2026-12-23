@@ -51,3 +51,12 @@ describe('targets', () => {
     expect(recalcAdjustment(84, 83, 3, 0).reason).toContain('Not enough');
   });
 });
+
+it('clears the previous trend adjustment when maintenance is selected or the goal is reached', () => {
+  for (const inputs of [{ ...me, objective: 'maintenance' as const }, { ...me, weightKg: me.goalWeightKg }]) {
+    const t = computeTargets(inputs, -300);
+    expect(t.kcal).toBe(t.tdee);
+    expect(t.deficitKcal).toBe(0);
+    expect(t.reason).not.toContain('Adjusted');
+  }
+});

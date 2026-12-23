@@ -8,7 +8,7 @@ import { loadSettings } from '@/db/repos/profileRepo';
 import { rebuildFromToday } from '@/db/repos/planRepo';
 import { deleteRace, listRaces, saveRace } from '@/db/repos/raceRepo';
 import { settings } from '@/db/schema';
-import { addDays, daysBetween, todayKey } from '@/domain/dates';
+import { addDays, daysBetween, fromDateKey, toDateKey, todayKey } from '@/domain/dates';
 import { RACE_TYPES, RACE_TYPE_IDS, racePhase, PHASE_LABELS, type Race, type RaceType } from '@/domain/plan/race';
 import { Body, Button, Card, Chips, Field, Screen, SectionLabel, Stepper, Title } from '@/ui/components';
 import { DurationField } from '@/ui/fields';
@@ -43,6 +43,14 @@ export default function RacesScreen() {
       Alert.alert('Name it', 'Give the race a name so you know which one it is.');
       return;
     }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date) || toDateKey(fromDateKey(draft.date)) !== draft.date) {
+      Alert.alert('Check the race date', 'Enter a valid date in YYYY-MM-DD format.');
+      return;
+    }
+    if (races.some((r) => r.id !== draft.id && r.date === draft.date)) {
+      Alert.alert('Race date already booked', 'Choose another date or edit the existing event.');
+      return;
+    }
     saveRace({ ...draft, name: draft.name.trim() });
     // The stored week was built from the old template, so re-plan the days still to come.
     rebuildFromToday();
@@ -64,7 +72,7 @@ export default function RacesScreen() {
       },
     ]);
 
-  const weeksAway = draft ? Math.max(1, Math.round(daysBetween(today, draft.date) / 7)) : 12;
+  const weeksAway = draft && Number.isFinite(daysBetween(today, draft.date)) ? Math.max(1, Math.round(daysBetween(today, draft.date) / 7)) : 12;
 
   return (
     <>

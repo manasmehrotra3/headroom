@@ -29,6 +29,6 @@ export function useProgress(range: ProgressRange, today: DateKey): ProgressData 
 }
 
 /** Milestones over all history, re-read only when something behind them changes. */
-export function useMilestones(today: DateKey): ReturnType<typeof readMilestones> {
-  return useDbValue(() => readMilestones(today), [today, ...useProgressStamps()]);
+export function useMilestones(today: DateKey, ytd = false): ReturnType<typeof readMilestones> {
+  return useDbValue(() => readMilestones(today, ytd), [today, ytd, ...useProgressStamps()]);
 }

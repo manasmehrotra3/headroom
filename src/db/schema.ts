@@ -50,6 +50,11 @@ export const settings = sqliteTable('settings', {
   effortScale: text('effort_scale', { enum: ['rpe', 'rir'] }).notNull().default('rpe'),
   /** Evening preview of tomorrow, "HH:MM"; empty string = off. */
   eveningPreviewTime: text('evening_preview_time').notNull().default('20:00'),
+  weeklyReviewEnabled: integer('weekly_review_enabled', { mode: 'boolean' }).notNull().default(false),
+  weeklyReviewDay: text('weekly_review_day', { enum: WEEKDAYS }).notNull().default('sun'),
+  weeklyReviewTime: text('weekly_review_time').notNull().default('18:00'),
+  raceDashboard: integer('race_dashboard', { mode: 'boolean' }).notNull().default(true),
+  nutritionObjective: text('nutrition_objective', { enum: ['goal', 'maintenance'] }).notNull().default('goal'),
   /** Where activity/sleep data comes from: the phone's health store, Garmin Connect directly, or generated demo data. */
   dataSource: text('data_source', { enum: ['health_connect', 'garmin_api', 'mock'] }).notNull().default('health_connect'),
   healthConnectConnected: integer('health_connect_connected', { mode: 'boolean' }).notNull().default(false),

@@ -6,7 +6,7 @@
  */
 import { TUNABLES } from '../config/tunables';
 import type { BestEfforts } from './bestTimes';
-import { addDays, daysBetween, type DateKey } from './dates';
+import { addDays, daysBetween, startOfYear, type DateKey } from './dates';
 import { paceAtSimilarHr, typicalRunHr, type RunPoint, type SetRecord } from './review';
 import { estimatedOneRepMaxKg } from './strength/progression';
 import { METERS_PER_MILE, paceSecPerMile } from './units';
@@ -20,11 +20,12 @@ export const PROGRESS_RANGES = [
   { id: '12W', label: '12W' },
   { id: '6M', label: '6M' },
   { id: '1Y', label: '1Y' },
+  { id: 'YTD', label: 'YTD' },
 ] as const;
 export type ProgressRange = (typeof PROGRESS_RANGES)[number]['id'];
 
 /** `bucketWeeks` keeps a year to 13 readable bars instead of 52 slivers. */
-const RANGE_SHAPE: Record<ProgressRange, { weeks: number; bucketWeeks: number }> = {
+const RANGE_SHAPE: Record<Exclude<ProgressRange, 'YTD'>, { weeks: number; bucketWeeks: number }> = {
   '4W': { weeks: 4, bucketWeeks: 1 },
   '12W': { weeks: 12, bucketWeeks: 1 },
   '6M': { weeks: 26, bucketWeeks: 1 },
@@ -55,6 +56,18 @@ export interface ProgressWindow extends Period {
 
 /** The window for a range, ending on (and including) `lastDay`. */
 export function progressWindow(range: ProgressRange, lastDay: DateKey): ProgressWindow {
+  if (range === 'YTD') {
+    const from = startOfYear(lastDay);
+    const days = daysBetween(from, lastDay) + 1;
+    const weeksPerBucket = days > 182 ? 4 : 1;
+    const buckets: Period[] = [];
+    for (let i = 0; i < days; i += weeksPerBucket * 7) {
+      buckets.push({ from: addDays(from, i), to: addDays(from, Math.min(i + weeksPerBucket * 7, days) - 1) });
+    }
+    // No cross-year comparison. The empty interval keeps January independent of December.
+    return { range, from, to: lastDay, weeks: Math.max(1, days / 7), weeksPerBucket, buckets,
+      previous: { from, to: addDays(from, -1) } };
+  }
   const { weeks, bucketWeeks } = RANGE_SHAPE[range];
   const days = weeks * 7;
   const from = addDays(lastDay, 1 - days);
@@ -131,7 +144,7 @@ export function sportProgress(activities: readonly TrainingActivity[], sport: Sp
   const rows = all.filter((a) => inPeriod(a.date, window));
   const byBucket = window.buckets.map((b) => rows.filter((a) => inPeriod(a.date, b)));
   const metersPerWeek = totalMeters(rows) / window.weeks;
-  const covered = historyStart !== null && historyStart <= window.previous.from;
+  const covered = window.range !== 'YTD' && historyStart !== null && historyStart <= window.previous.from;
   const before = covered ? totalMeters(all.filter((a) => inPeriod(a.date, window.previous))) / window.weeks : null;
   const withHr = rows.filter((a) => a.avgHr !== null);
   const isNew = before === 0 && metersPerWeek > 0;
@@ -139,7 +152,7 @@ export function sportProgress(activities: readonly TrainingActivity[], sport: Sp
 
   return {
     sport,
-    weeklyMeters: byBucket.map((r) => totalMeters(r) / window.weeksPerBucket),
+    weeklyMeters: byBucket.map((r, i) => totalMeters(r) / bucketWeeks(window.buckets[i])),
     metersPerWeek,
     previousMetersPerWeek: before,
     speed: byBucket.map(metersPerSecond),
@@ -155,7 +168,13 @@ export function sportProgress(activities: readonly TrainingActivity[], sport: Sp
 }
 
 function progressWeeks(window: ProgressWindow): Period[] {
-  return Array.from({ length: window.weeks }, (_, i) => ({ from: addDays(window.from, i * 7), to: addDays(window.from, i * 7 + 6) }));
+  return Array.from({ length: Math.ceil(window.weeks) }, (_, i) => ({
+    from: addDays(window.from, i * 7), to: addDays(window.from, Math.min(i * 7 + 6, daysBetween(window.from, window.to))),
+  }));
+}
+
+function bucketWeeks(bucket: Period) {
+  return Math.max(1, (daysBetween(bucket.from, bucket.to) + 1) / 7);
 }
 
 export interface TrainingTime {
@@ -169,11 +188,11 @@ export function trainingTime(activities: readonly TrainingActivity[], window: Pr
   const rows = activities.filter((a) => a.duplicateOf === null && a.type !== 'walk');
   const minutes = (xs: readonly TrainingActivity[]) => xs.reduce((sum, a) => sum + a.durationSec / 60, 0);
   const isSport = (type: string) => (SPORTS as readonly string[]).includes(type);
-  const covered = historyStart !== null && historyStart <= window.previous.from;
+  const covered = window.range !== 'YTD' && historyStart !== null && historyStart <= window.previous.from;
   return {
     buckets: window.buckets.map((b) => {
       const inBucket = rows.filter((a) => inPeriod(a.date, b));
-      const of = (keep: (type: string) => boolean) => minutes(inBucket.filter((a) => keep(a.type))) / window.weeksPerBucket;
+      const of = (keep: (type: string) => boolean) => minutes(inBucket.filter((a) => keep(a.type))) / bucketWeeks(b);
       return { run: of((t) => t === 'run'), cycling: of((t) => t === 'cycling'), swim: of((t) => t === 'swim'), other: of((t) => !isSport(t)) };
     }),
     minutesPerWeek: minutes(rows.filter((a) => inPeriod(a.date, window))) / window.weeks,
@@ -347,7 +366,7 @@ export function foodProgress(days: readonly FoodDay[], window: ProgressWindow): 
     // Going over on protein is fine; only a shortfall counts.
     protein: nutrient((d) => d.proteinG, (d) => d.targetProteinG, (v, goal) => Math.max(0, goal - v) / goal, t.proteinToleranceFraction),
     daysLogged: logged.length,
-    days: window.weeks * 7,
+    days: daysBetween(window.from, window.to) + 1,
   };
 }
 

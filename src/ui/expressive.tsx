@@ -450,6 +450,7 @@ function ConnectedSegment({
         style={[
           styles.connectedSegment,
           isLarge ? styles.connectedLarge : styles.connectedCompact,
+          stretch && !isLarge && { paddingHorizontal: 2, minHeight: 44 },
           warn && !selected && { borderWidth: 1, borderColor: colors.warning },
           morphStyle,
         ]}

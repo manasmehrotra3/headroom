@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { isReserved } from '@/domain/plan/weekBuilder';
 import { TUNABLES } from '@/config/tunables';
 import { todayKey, WEEKDAY_LABELS, weekdayOf } from '@/domain/dates';
 import type { PlannedSession } from '@/domain/plan/types';
@@ -30,16 +31,18 @@ export function SessionCard({ session, isToday, onActions }: { session: PlannedS
   const type = SESSION_TYPES[session.sessionType];
   const missed = session.status === 'planned' && session.date < todayKey() && !isToday;
   const inactive = session.status !== 'planned' || missed;
-  const title = session.detail.kind === 'run' || session.detail.kind === 'bike' || session.detail.kind === 'swim' ? session.detail.title : type.label;
+  const title = session.detail.kind === 'race' ? session.detail.race.name : session.detail.kind === 'run' || session.detail.kind === 'bike' || session.detail.kind === 'swim' ? session.detail.title : type.label;
   const variant = session.variant === 'easy' ? 'easy version' : session.variant === 'deload' ? 'deload' : null;
 
   const openDetail = () => {
-    if (session.detail.kind === 'run') router.push(`/run/${session.id}`);
+    if (session.detail.kind === 'race') router.push({ pathname: '/insights/race', params: { raceId: session.detail.race.id } });
+    else if (session.detail.kind === 'run') router.push(`/run/${session.id}`);
     else if (session.detail.kind === 'bike') router.push(`/ride/${session.id}`);
     else router.push(`/plan/${session.id}`);
   };
 
   const primary = () => {
+    if (session.detail.kind === 'race') return openDetail();
     if (session.detail.kind === 'run') {
       router.push(`/run/${session.id}`);
     } else if (session.detail.kind === 'bike') {
@@ -55,8 +58,8 @@ export function SessionCard({ session, isToday, onActions }: { session: PlannedS
   };
 
   const canStart = !inactive && session.sessionType !== 'rest';
-  const canManage = session.status === 'planned' && !missed;
-  const startLabel =
+  const canManage = session.status === 'planned' && !missed && !isReserved(session);
+  const startLabel = session.sessionType === 'race' ? 'Race plan' :
     session.detail.kind === 'run'
       ? 'View run'
       : session.detail.kind === 'bike'
@@ -92,7 +95,7 @@ export function SessionCard({ session, isToday, onActions }: { session: PlannedS
               label={statusText}
               tone={session.status === 'done' ? 'accent' : missed ? 'warning' : 'neutral'}
             />
-          ) : session.sessionType !== 'rest' ? (
+          ) : session.sessionType !== 'rest' && session.targetMin > 0 ? (
             <Chip label={`${session.targetMin} min`} tone={isToday ? 'accent' : 'neutral'} />
           ) : null}
         </View>
@@ -100,7 +103,7 @@ export function SessionCard({ session, isToday, onActions }: { session: PlannedS
         <Text style={[styles.title, inactive && { textDecorationLine: 'line-through' }]}>{title}</Text>
 
         <Text style={styles.meta}>
-          {session.sessionType === 'rest' ? 'Rest day' : `${session.targetMin} min`}
+          {session.sessionType === 'race' ? 'Race day' : session.sessionType === 'rest' ? 'Rest day' : `${session.targetMin} min`}
           {variant ? ` · ${variant}` : ''}
           {session.addOn ? ` · +${TUNABLES.plan.addOnMin} min core add-on` : ''}
           {session.movedFrom ? ` · moved from ${WEEKDAY_LABELS[weekdayOf(session.movedFrom)]}` : ''}

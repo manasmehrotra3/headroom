@@ -2,17 +2,18 @@
  * Shaping daily numbers for the trend charts: picking a range, and averaging noisy daily values
  * (steps swing wildly day to day) into weeks so a three- or six-month line stays readable.
  */
-import { addDays, daysBetween, startOfWeek, type DateKey } from './dates';
+import { addDays, daysBetween, startOfWeek, startOfYear, type DateKey } from './dates';
 
-export type TrendRange = '1M' | '3M' | '6M';
+export type TrendRange = '1M' | '3M' | '6M' | 'YTD';
 
 export const TREND_RANGES: readonly { id: TrendRange; label: string }[] = [
   { id: '1M', label: '1M' },
   { id: '3M', label: '3M' },
   { id: '6M', label: '6M' },
+  { id: 'YTD', label: 'YTD' },
 ];
 
-export const RANGE_DAYS: Record<TrendRange, number> = { '1M': 30, '3M': 91, '6M': 182 };
+export const RANGE_DAYS: Record<Exclude<TrendRange, 'YTD'>, number> = { '1M': 30, '3M': 91, '6M': 182 };
 
 export interface DatedValue {
   date: DateKey;
@@ -21,7 +22,7 @@ export interface DatedValue {
 
 /** Values on or after the start of the range, up to and including today, oldest first. */
 export function inRange(values: readonly DatedValue[], today: DateKey, range: TrendRange): DatedValue[] {
-  const from = addDays(today, -RANGE_DAYS[range]);
+  const from = range === 'YTD' ? startOfYear(today) : addDays(today, -RANGE_DAYS[range]);
   return values.filter((v) => v.date >= from && v.date <= today).sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
@@ -46,7 +47,8 @@ export function weeklyAverages(values: readonly DatedValue[]): DatedValue[] {
 /** Daily for a month, weekly beyond that: enough detail without a scribble. */
 export function stepsSeries(values: readonly DatedValue[], today: DateKey, range: TrendRange): DatedValue[] {
   const picked = inRange(values, today, range);
-  return range === '1M' ? picked : weeklyAverages(picked);
+  if (range === '1M') return picked;
+  return weeklyAverages(picked).map((p) => range === 'YTD' && p.date < startOfYear(today) ? { ...p, date: startOfYear(today) } : p);
 }
 
 /** A stable x position for a date: whole days since an anchor. */

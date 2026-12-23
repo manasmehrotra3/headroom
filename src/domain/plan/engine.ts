@@ -26,6 +26,10 @@ export function applyRules(sessions: PlannedSession[], ctx: WeekContext): WeekPl
     current = result.sessions;
     changes.push(...result.changes);
   }
+  if (ctx.priorityDate) current = current.map((s) => {
+    if (s.date !== ctx.priorityDate || s.status !== 'planned' || s.sessionType === 'rest' || s.reason.startsWith('Weekly priority. ')) return s;
+    return { ...s, reason: 'Weekly priority. ' + s.reason };
+  });
   return { sessions: current, changes };
 }
 

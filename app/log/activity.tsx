@@ -5,7 +5,8 @@ import { Alert, View } from 'react-native';
 
 import { upsertActivity } from '@/db/repos/activityRepo';
 import { ACTIVITY_TYPES, type ActivityType } from '@/db/schema';
-import { addDays, todayKey } from '@/domain/dates';
+import { linkActivitiesToSessions, refreshWeek, adjustToday } from '@/db/repos/planRepo';
+import { startOfWeek, addDays, todayKey } from '@/domain/dates';
 import { milesToMeters } from '@/domain/units';
 import { checkPostSyncCelebrations } from '@/sync/celebrationEngine';
 import { importFitFromUri } from '@/sync/fitSync';
@@ -55,6 +56,9 @@ export default function LogActivity() {
     });
     dedupeRange(date, date);
     recomputeRange(date, today);
+    linkActivitiesToSessions(date, today);
+    refreshWeek(startOfWeek(today), today);
+    adjustToday(today);
     publishWidget();
     hapticSuccess();
     router.back();

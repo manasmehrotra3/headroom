@@ -1,6 +1,6 @@
 import { and, desc, gte, lt } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { Stack } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
@@ -8,7 +8,8 @@ import { db } from '@/db/client';
 import { dayTargets } from '@/db/repos/nutritionRepo';
 import { foodLogs, nutritionTargets, plannedSessions } from '@/db/schema';
 import { useDbValue } from '@/db/useDbValue';
-import { addDays, todayKey } from '@/domain/dates';
+import { SegmentedControl } from '@/ui/cards';
+import { addDays, startOfYear, todayKey } from '@/domain/dates';
 import { averageOfLoggedDays, groupLogsByDay } from '@/domain/nutrition/history';
 import { LOG_SLOTS, LOG_SLOT_LABELS } from '@/domain/nutrition/types';
 import { Body, Card, Screen, SectionLabel } from '@/ui/components';
@@ -22,13 +23,16 @@ const HISTORY_DAYS = 90;
 /** Past days' food: calories, protein and the other macros against that day's targets, with what was eaten. */
 export default function FoodHistoryScreen() {
   const today = todayKey();
+  const params = useLocalSearchParams<{ range?: string }>();
+  const [range, setRange] = useState<'90' | 'YTD'>(params.range === 'YTD' ? 'YTD' : '90');
+  const from = range === 'YTD' ? startOfYear(today) : addDays(today, -HISTORY_DAYS);
   const { data: logs } = useLiveQuery(
     db
       .select()
       .from(foodLogs)
-      .where(and(lt(foodLogs.date, today), gte(foodLogs.date, addDays(today, -HISTORY_DAYS))))
+      .where(and(lt(foodLogs.date, today), gte(foodLogs.date, from)))
       .orderBy(desc(foodLogs.date), foodLogs.loggedAt),
-    [today],
+    [today, from],
   );
   // dayTargets reads both tables, so their stamps keep the targets fresh (see useDbValue).
   const { updatedAt: targetsAt } = useLiveQuery(db.select({ id: nutritionTargets.id }).from(nutritionTargets));
@@ -46,6 +50,7 @@ export default function FoodHistoryScreen() {
     <>
       <Stack.Screen options={{ title: 'Past days' }} />
       <Screen edges={['bottom']}>
+        <SegmentedControl options={[{ id: '90', label: '90 days' }, { id: 'YTD', label: 'YTD' }]} value={range} onChange={setRange} />
         {weekAvg ? (
           <Card tone="high">
             <Text style={styles.summaryLabel}>LAST 7 DAYS · {lastWeek.length} LOGGED</Text>
@@ -57,7 +62,7 @@ export default function FoodHistoryScreen() {
           </Card>
         ) : null}
 
-        {days.length === 0 ? <Body dim>Nothing logged before today in the last {HISTORY_DAYS} days.</Body> : null}
+        {days.length === 0 ? <Body dim>Nothing logged before today in this range.</Body> : null}
 
         {days.map((day, idx) => {
           const t = targets.get(day.date) ?? null;

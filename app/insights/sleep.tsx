@@ -1,12 +1,12 @@
 import { Stack } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { dailyMetricsBetween, getDailyMetrics, sleepBetween } from '@/db/repos/recoveryRepo';
-import { addDays, todayKey } from '@/domain/dates';
+import { addDays, daysBetween, startOfYear, todayKey } from '@/domain/dates';
 import { pickMainSleep, SLEEP_STAGE, stageMinutes, type SleepScore } from '@/domain/sleepScore';
 import { PHONE_HEALTH } from '@/sources/phoneHealth';
-import { Chip } from '@/ui/cards';
+import { SegmentedControl, Chip } from '@/ui/cards';
 import { Body, Card, Screen, SectionLabel } from '@/ui/components';
 import { AnimatedLinearBar, ScallopBadge, segmentedCorners } from '@/ui/expressive';
 import { formatHoursMinutes, formatMonthDay, formatShortDate } from '@/ui/format';
@@ -19,8 +19,10 @@ const LABELS = { duration: 'Duration', efficiency: 'Efficiency', stages: 'Deep +
 /** Why the sleep score is what it is, plus the last two weeks in Material 3 Expressive. */
 export default function SleepInsight() {
   const today = todayKey();
+  const [range, setRange] = useState<'recent' | 'YTD'>('recent');
+  const from = range === 'YTD' ? startOfYear(today) : addDays(today, -13);
   const [metrics] = useState(() => getDailyMetrics(today) ?? getDailyMetrics(addDays(today, -1)));
-  const [history] = useState(() => dailyMetricsBetween(addDays(today, -13), today));
+  const history = useMemo(() => dailyMetricsBetween(from, today), [from, today]);
   const [stages] = useState(() => {
     const date = metrics?.date;
     if (!date) return null;
@@ -139,12 +141,13 @@ export default function SleepInsight() {
         )}
 
         <M3Enter index={3}>
-          <ScrubChart
-            title="Last 14 nights"
+          <SegmentedControl options={[{ id: 'recent', label: '14 nights' }, { id: 'YTD', label: 'YTD' }]} value={range} onChange={setRange} />
+          <ScrubChart key={range}
+            title={range === 'YTD' ? 'Sleep this year' : 'Last 14 nights'}
             headline={score !== null ? `${score} / 100` : '—'}
             caption="Drag across nights to inspect"
-            kind="bars"
-            series={[{ label: 'Sleep', color: colors.tertiary, values: history.map((m) => m.sleepScore ?? 0) }]}
+            kind={range === 'YTD' && daysBetween(from, today) > 60 ? 'line' : 'bars'}
+            series={[{ label: 'Sleep', color: colors.tertiary, values: history.map((m) => m.sleepScore) }]}
             labels={history.map((m) => formatMonthDay(m.date))}
             formatAxis={(v) => String(Math.round(v))}
             describe={(i) => ({

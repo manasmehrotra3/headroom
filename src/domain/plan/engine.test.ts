@@ -51,6 +51,8 @@ describe('buildWeek', () => {
     expect(byDay(first.sessions, '2026-09-12').targetMin).toBe(30);
     const later = buildWeek(ctx({ lastWeekPlanned: { quality: 30, easy: 40 }, lastWeekRunMin: 70, lastWeekHadQuality: true }));
     expect(byDay(later.sessions, '2026-09-12').targetMin).toBe(44);
+    const structured = later.sessions.reduce((n, s) => n + (s.detail.kind === 'run' ? s.detail.totalMin : 0), 0);
+    expect(structured).toBeLessThanOrEqual(77);
     const capped = buildWeek(ctx({ lastWeekPlanned: { quality: 45, easy: 45 }, lastWeekRunMin: 90 }));
     expect(byDay(capped.sessions, '2026-09-12').targetMin).toBe(45);
   });
@@ -332,5 +334,53 @@ describe('swimming in the triathlon week', () => {
 
     const sore = adjustForDay(thu, { ...day, readinessBand: 'good' as const, painAreas: ['shoulder'] });
     expect(sore.session.sessionType).toBe('mobility');
+  });
+});
+
+describe('race calendar and actual training budget', () => {
+  const race = { ...triRace, name: 'Fall half', date: '2026-09-13', type: 'half_marathon' as const };
+  it('protects a Sunday event and the surrounding days across two weeks', () => {
+    const context = ctx({ races: [race], race: raceContext(race, WEEK), acwr: 1.5, weekIndex: 3 });
+    const week = buildWeek(context).sessions;
+    expect(week[5]).toMatchObject({ sessionType: 'rest', detail: { raceBuffer: true } });
+    expect(week[6]).toMatchObject({ sessionType: 'race', detail: { race } });
+    expect(moveSession(week, WEEK, race.date, context).changes).toHaveLength(0);
+    expect(moveSession(week, WEEK, week[5].date, context).changes).toHaveLength(0);
+    expect(buildWeek(ctx({ weekStart: addDays(WEEK, 7), races: [race] })).sessions[0].sessionType).toBe('rest');
+  });
+  it('protects B races without making them the A race', () => {
+    const b = { ...race, priority: 'B' as const, date: addDays(WEEK, 2) };
+    const week = buildWeek(ctx({ race: raceContext(race, WEEK), races: [race, b] })).sessions;
+    expect(week[2].detail).toEqual({ kind: 'race', race: b });
+    expect(week[6].detail).toEqual({ kind: 'race', race });
+  });
+  it('subtracts actual minutes, excludes past missed days and allows rest when the budget is spent', () => {
+    const week = (completedRunMin: number) => buildWeek(ctx({ today: addDays(WEEK, 4), completedRunMin, lastWeekRunMin: 60 })).sessions;
+    expect(week(51)[5].targetMin).toBe(15);
+    expect(week(66)[5].sessionType).toBe('rest');
+    expect(week(82)[5].sessionType).toBe('rest');
+    expect(week(66)[2].sessionType).toBe('run_quality');
+  });
+  it('holds total volume when the new hard run has already happened', () => {
+    const week = buildWeek(ctx({ today: addDays(WEEK, 4), completedRunMin: 40, completedQuality: true, lastWeekHadQuality: false, lastWeekRunMin: 60 }));
+    expect(week.sessions[5].targetMin).toBe(20);
+  });
+  it('counts actual bike minutes and limits the brick separately', () => {
+    const week = buildWeek(triCtx(5, { today: addDays(WEEK, 4), lastWeekBikeMin: 100, completedBikeMin: 65, lastWeekRunMin: 50, completedRunMin: 50 }));
+    expect(week.sessions[5]).toMatchObject({ targetMin: 45, detail: { brickRunMin: 5 } });
+  });
+  it('keeps recovery easy after a second trim', () => {
+    const week = buildWeek(ctx({ weekIndex: 3, acwr: 1.5, lastWeekRunMin: 20 }));
+    expect(week.sessions[2].detail).toMatchObject({ focus: 'easy' });
+  });
+  it('varies peak sessions by distance and phase, and lets a review downgrade one workout', () => {
+    const peak = { ...race, date: addDays(WEEK, 28) };
+    const half = raceContext(peak, WEEK);
+    const full = raceContext({ ...peak, type: 'marathon' }, WEEK);
+    const quality = (r: typeof half) => buildWeek(ctx({ race: r })).sessions[2].detail;
+    expect(quality(half)).toMatchObject({ focus: 'race_pace', title: 'Half marathon pace practice' });
+    expect(quality(full)).toMatchObject({ focus: 'race_pace', title: 'Marathon pace practice' });
+    expect(quality(raceContext(race, WEEK))).toMatchObject({ focus: 'easy' });
+    expect(buildWeek(ctx({ race: half, easyRunDate: addDays(WEEK, 2) })).sessions[2].sessionType).toBe('run_easy');
   });
 });

@@ -6,10 +6,11 @@ import { Text, View } from 'react-native';
 
 import { db } from '@/db/client';
 import { ensureWeek, markSessionDay, moveSessionTo } from '@/db/repos/planRepo';
+import { isReserved } from '@/domain/plan/weekBuilder';
 import { currentRaceContext } from '@/db/repos/raceRepo';
 import { inProgressWorkout } from '@/db/repos/workoutRepo';
 import { PHASE_LABELS, RACE_TYPES, raceCountdown } from '@/domain/plan/race';
-import { planChanges, plannedSessions, races, workoutLogs } from '@/db/schema';
+import { planChanges, plannedSessions, races, settings, workoutLogs } from '@/db/schema';
 import { useDbValue } from '@/db/useDbValue';
 import { addDays, startOfWeek, todayKey, WEEKDAY_LABELS, weekdayOf, type DateKey } from '@/domain/dates';
 import type { PlannedSession, SessionDetail } from '@/domain/plan/types';
@@ -37,6 +38,7 @@ export default function TrainTab() {
   const { updatedAt: racesAt } = useLiveQuery(db.select({ id: races.id }).from(races));
 
   const open = useDbValue(() => inProgressWorkout(), [workoutsAt]);
+  const { data: preferences } = useLiveQuery(db.select().from(settings));
   const race = useDbValue(() => currentRaceContext(today), [today, racesAt]);
 
   const sessions: PlannedSession[] = [...rows].sort((a, b) => (a.date < b.date ? -1 : 1)).map((r) => ({ ...r, detail: r.detail as unknown as SessionDetail }));
@@ -99,7 +101,7 @@ export default function TrainTab() {
 
   const activeSheet = actionsFor ?? sheetSession;
   const swappableDays = activeSheet
-    ? sessions.filter((s) => s.date !== activeSheet.date && s.status === 'planned' && s.date >= today)
+    ? sessions.filter((s) => !isReserved(s) && s.date !== activeSheet.date && s.status === 'planned' && s.date >= today)
     : [];
 
   return (
@@ -138,7 +140,7 @@ export default function TrainTab() {
               {PHASE_LABELS[race.phase]} phase{race.longRideMin ? `, long ride ${race.longRideMin} min` : ''}
               {race.longRunMin ? `, long run ${race.longRunMin} min` : ''}.
             </Text>
-            <Button variant="primary" label="Open race plan" onPress={() => router.push('/insights/race')} />
+            <Button variant="primary" label={preferences[0]?.raceDashboard ? 'Race readiness & plan' : 'Open race plan'} onPress={() => router.push('/insights/race')} />
           </Card>
         </M3Enter>
       ) : null}
@@ -180,7 +182,7 @@ export default function TrainTab() {
         <RowLink label="Exercise library" onPress={() => router.push('/exercises')} />
         <RowLink label="Log an activity (tennis, walk, yoga…)" onPress={() => router.push('/log/activity')} />
         <RowLink label="Running paces" onPress={() => router.push('/edit/paces')} />
-        <RowLink label="Run history" onPress={() => router.push('/insights/runs')} />
+        <RowLink label="Run history" onPress={() => router.push({ pathname: '/insights/runs', params: { sport: 'run' } })} />
         <RowLink label="Races" onPress={() => router.push('/edit/races')} />
       </RowGroup>
 

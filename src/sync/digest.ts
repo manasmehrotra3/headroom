@@ -12,11 +12,12 @@ import type { PlannedSession } from '@/domain/plan/types';
 import { READINESS_LABELS, type ReadinessBand } from '@/domain/readiness';
 import { SESSION_TYPES } from '@/domain/schedule';
 
-import { NOTIFICATION_IDS, cancelDaily, ensureNotificationPermission, scheduleDaily } from './notifications';
+import { NOTIFICATION_IDS, cancelDaily, ensureNotificationPermission, scheduleDaily, scheduleReview } from './notifications';
 
 export function sessionLine(session: PlannedSession | undefined): string {
   if (!session) return 'No session planned';
   if (session.status === 'sick' || session.status === 'travel' || session.status === 'skipped') return `${SESSION_TYPES[session.sessionType].label} (${session.status})`;
+  if (session.detail.kind === 'race') return 'Race day · ' + session.detail.race.name;
   if (session.sessionType === 'rest') return 'Rest day';
   const variant = session.variant === 'easy' ? ' (easy version)' : session.variant === 'deload' ? ' (deload)' : '';
   const title = session.detail.kind === 'run' || session.detail.kind === 'bike' || session.detail.kind === 'swim' ? session.detail.title : SESSION_TYPES[session.sessionType].label;
@@ -54,8 +55,9 @@ export async function scheduleDailyNotifications(): Promise<void> {
   const settings = loadSettings();
   const morning = parseTimeOfDay(settings.notificationTime);
   const evening = settings.eveningPreviewTime ? parseTimeOfDay(settings.eveningPreviewTime) : null;
-  if (morning === null && evening === null) return;
-  if (!(await ensureNotificationPermission())) return;
+  const granted = await ensureNotificationPermission();
+  await scheduleReview(settings, granted);
+  if (!granted) return;
 
   const today = todayKey();
   ensureWeek(startOfWeek(today), today);

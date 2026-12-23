@@ -1,4 +1,4 @@
-import { desc } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
@@ -6,10 +6,10 @@ import { Text, View } from 'react-native';
 
 import { db } from '@/db/client';
 import { useDbValue } from '@/db/useDbValue';
-import { dayTargets, dayTypeFor, recalcTargets } from '@/db/repos/nutritionRepo';
-import { nutritionTargets } from '@/db/schema';
+import { ensureNutritionTargets, dayTargets, dayTypeFor, recalcTargets } from '@/db/repos/nutritionRepo';
+import { settings, nutritionTargets } from '@/db/schema';
 import { todayKey } from '@/domain/dates';
-import { Body, Button, Card, Screen, SectionLabel, Title } from '@/ui/components';
+import { Body, Button, Card, Chips, Screen, SectionLabel, Title } from '@/ui/components';
 import { formatShortDate } from '@/ui/format';
 import { colors, font } from '@/ui/theme';
 
@@ -17,6 +17,7 @@ import { colors, font } from '@/ui/theme';
 export default function TargetsScreen() {
   const today = todayKey();
   const { data: history } = useLiveQuery(db.select().from(nutritionTargets).orderBy(desc(nutritionTargets.effectiveFrom), desc(nutritionTargets.id)));
+  const { data: preferences } = useLiveQuery(db.select().from(settings));
   const latest = history[0];
   const todays = useDbValue(() => dayTargets(today), [today, history]);
   const [message, setMessage] = useState('');
@@ -28,6 +29,14 @@ export default function TargetsScreen() {
         <Title subtitle={todays ? `${dayTypeFor(today)} day` : undefined}>
           {todays ? `${Math.round(todays.kcal)} kcal · ${Math.round(todays.proteinG)} g protein` : 'No targets yet'}
         </Title>
+        <SectionLabel>Nutrition objective</SectionLabel>
+        <Chips options={[{ id: 'goal', label: 'Reach goal weight' }, { id: 'maintenance', label: 'Maintain weight' }]}
+          selected={[preferences[0]?.nutritionObjective ?? 'goal']}
+          onToggle={(nutritionObjective) => {
+            db.update(settings).set({ nutritionObjective }).where(eq(settings.id, 1)).run();
+            ensureNutritionTargets();
+            setMessage('');
+          }} />
         {latest ? (
           <>
             <Card>
@@ -42,8 +51,7 @@ export default function TargetsScreen() {
             </Card>
             <Body dim>{latest.reason}</Body>
             <Body dim>
-              Carbs go up 15% on run and tennis days and down 15% on rest days. Every 14 days the 7-day weight trend is compared with the 0.5–0.75%/week target and calories move by
-              100.
+              Carbs go up 15% on run and tennis days and down 15% on rest days. Weight-loss reviews run every 14 days only while pursuing a lower goal weight. Maintenance clears previous trend adjustments.
             </Body>
             <View style={{ height: 12 }} />
             <Button variant="secondary" label="Review now" onPress={() => setMessage(recalcTargets(today, latest.effectiveFrom, latest.adjustKcal))} />

@@ -1,15 +1,15 @@
-import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { TUNABLES } from '@/config/tunables';
 import { currentVdot } from '@/db/repos/planRepo';
 import { vo2PointsBetween } from '@/db/repos/recoveryRepo';
-import { addDays, todayKey } from '@/domain/dates';
+import { addDays, daysBetween, startOfYear, todayKey } from '@/domain/dates';
 import { dayIndex } from '@/domain/trends';
 import { changeLabel, TREND_LABELS, vo2RaceContext, vo2Summary, vo2VsVdotNote } from '@/domain/vo2';
 import { PHONE_HEALTH } from '@/sources/phoneHealth';
-import { Chip } from '@/ui/cards';
+import { SegmentedControl, Chip } from '@/ui/cards';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ScallopBadge } from '@/ui/expressive';
 import { formatMonthDay, formatShortDate } from '@/ui/format';
@@ -20,8 +20,10 @@ import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme'
 /** VO2 max trend and comparison against VDOT in Material 3 Expressive. */
 export default function Vo2Insight() {
   const today = todayKey();
-  const window = TUNABLES.vo2.trendWindowDays;
-  const [points] = useState(() => vo2PointsBetween(addDays(today, -window), today));
+  const params = useLocalSearchParams<{ range?: string }>();
+  const [range, setRange] = useState<'90' | 'YTD'>(params.range === 'YTD' ? 'YTD' : '90');
+  const window = range === 'YTD' ? daysBetween(startOfYear(today), today) : TUNABLES.vo2.trendWindowDays;
+  const points = useMemo(() => vo2PointsBetween(addDays(today, -window), today), [today, window]);
   const [vdot] = useState(() => currentVdot());
   const summary = vo2Summary(points, today, window);
   const series = summary.latest ? points : [];
@@ -34,6 +36,7 @@ export default function Vo2Insight() {
       <Stack.Screen options={{ title: 'VO2 max' }} />
       <Screen edges={['bottom']}>
         <M3Enter index={0}>
+          <SegmentedControl options={[{ id: '90', label: '90 days' }, { id: 'YTD', label: 'YTD' }]} value={range} onChange={setRange} />
           <View style={styles.heroCard}>
             <ScallopBadge
               label={summary.latest ? summary.latest.vo2Max.toFixed(1) : '—'}
@@ -56,7 +59,7 @@ export default function Vo2Insight() {
         <M3Enter index={1}>
           <Card>
             {summary.change === null ? (
-              <Body dim>One reading so far. A trend needs at least two, and the watch only updates VO2 max every few runs.</Body>
+              <Body dim>Not enough readings yet. A trend needs at least two, and the watch only updates VO2 max every few runs.</Body>
             ) : (
               <Body>
                 {changeLabel(summary)}, so {TREND_LABELS[summary.trend]}.

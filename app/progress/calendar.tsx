@@ -1,12 +1,12 @@
 import { and, desc, gte, isNull, lte } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
 import { db } from '@/db/client';
 import { activities, plannedSessions, type ActivityType } from '@/db/schema';
-import { fromDateKey, todayKey, type DateKey } from '@/domain/dates';
+import { daysBetween, startOfWeek, startOfYear, fromDateKey, todayKey, type DateKey } from '@/domain/dates';
 import {
   buildHeatmapGrid,
   buildMonthGrid,
@@ -52,11 +52,12 @@ const FILTER_OPTIONS: readonly { id: ActivityType | 'all'; label: string }[] = [
 const VIEW_MODE_OPTIONS = [
   { id: 'month', label: 'Month' },
   { id: 'heatmap', label: '6M Heatmap' },
+  { id: 'YTD', label: 'YTD' },
 ] as const;
 
 type CalendarViewMode = (typeof VIEW_MODE_OPTIONS)[number]['id'];
 
-const HEATMAP_WEEKS = 26;
+
 const HEATMAP_OPACITY: Record<HeatmapLevel, number> = { 0: 0, 1: 0.32, 2: 0.56, 3: 0.78, 4: 1 };
 
 /**
@@ -66,7 +67,11 @@ const HEATMAP_OPACITY: Record<HeatmapLevel, number> = { 0: 0, 1: 0.32, 2: 0.56, 
 export default function TrainingCalendarScreen() {
   const today = todayKey();
   const todayDate = fromDateKey(today);
-  const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
+  const params = useLocalSearchParams<{ range?: string }>();
+  const [viewMode, setViewMode] = useState<CalendarViewMode>(params.range === 'YTD' ? 'YTD' : 'month');
+  const yearStart = startOfYear(today);
+  const ytd = viewMode === 'YTD';
+  const weekCount = ytd ? 1 + daysBetween(startOfWeek(yearStart), startOfWeek(today)) / 7 : 26;
   const [cursor, setCursor] = useState(() => ({ year: todayDate.getFullYear(), month: todayDate.getMonth() }));
   const [monthDir, setMonthDir] = useState<'up' | 'left' | 'right' | 'fade'>('fade');
   const [selectedDate, setSelectedDate] = useState<DateKey>(today);
@@ -147,21 +152,21 @@ export default function TrainingCalendarScreen() {
     () =>
       buildHeatmapGrid({
         today,
-        weekCount: HEATMAP_WEEKS,
-        activities: allCalendarActivities,
+        weekCount,
+        activities: ytd ? allCalendarActivities.filter((a) => a.date >= yearStart && a.date <= today) : allCalendarActivities,
         planned: allPlannedRows,
         sportFilter,
       }),
-    [today, allCalendarActivities, allPlannedRows, sportFilter],
+    [today, allCalendarActivities, allPlannedRows, sportFilter, yearStart, ytd, weekCount],
   );
 
   const summary = useMemo(() => monthConsistency(cells, today), [cells, today]);
 
   const streaks = useMemo(() => {
-    const filteredDates = allActivityRows
+    const filteredDates = allActivityRows.filter((a) => !ytd || a.date >= yearStart)
       .filter((a) => sportFilter === 'all' || a.type === sportFilter)
       .map((a) => a.date);
-    const excusedDates = allPlannedRows
+    const excusedDates = allPlannedRows.filter((a) => !ytd || a.date >= yearStart)
       .filter((p) => p.sessionType === 'rest' || p.status === 'sick' || p.status === 'travel')
       .map((p) => p.date);
     return computeStreaks({
@@ -170,18 +175,18 @@ export default function TrainingCalendarScreen() {
       today,
       weeklyGoalDays: sportFilter === 'all' ? 4 : 2,
     });
-  }, [allActivityRows, allPlannedRows, sportFilter, today]);
+  }, [allActivityRows, allPlannedRows, sportFilter, today, ytd, yearStart]);
 
   const heatmapDayLookup = useMemo(() => {
     const map = new Map<DateKey, HeatmapDayCell>();
     for (const w of heatmap.weeks) {
-      for (const d of w.days) map.set(d.date, d);
+      for (const d of w.days) if (!ytd || (d.date >= yearStart && d.date <= today)) map.set(d.date, d);
     }
     return map;
-  }, [heatmap]);
+  }, [heatmap, ytd, yearStart, today]);
 
   const selectedCell: Pick<CalendarDayCell, 'date' | 'isToday' | 'isFuture' | 'activities' | 'totalMin' | 'planned' | 'status'> | null =
-    viewMode === 'heatmap'
+    viewMode !== 'month'
       ? (heatmapDayLookup.get(selectedDate) ?? heatmapDayLookup.get(today) ?? null)
       : (cells.find((c) => c.date === selectedDate) ?? cells.find((c) => c.isToday) ?? cells.find((c) => c.inMonth) ?? null);
 
@@ -217,7 +222,7 @@ export default function TrainingCalendarScreen() {
   const consistencyPct = Math.round(summary.consistencyRate * 100);
   const dark = colorScheme() === 'dark';
   const heatmapBaseColor = sportFilter === 'all' ? colors.primary : SPORT_META[sportFilter].color();
-  const heatmapActivePct = Math.round((heatmap.activeWeeks / HEATMAP_WEEKS) * 100);
+  const heatmapActivePct = Math.round((heatmap.activeWeeks / weekCount) * 100);
 
   return (
     <>
@@ -226,10 +231,10 @@ export default function TrainingCalendarScreen() {
         <M3Enter index={0}>
           <View style={styles.heroCard}>
             <ScallopBadge
-              label={viewMode === 'heatmap' ? `${heatmap.activeDays}d` : `${consistencyPct}%`}
+              label={viewMode !== 'month' ? `${heatmap.activeDays}d` : `${consistencyPct}%`}
               size={82}
               backgroundColor={
-                viewMode === 'heatmap'
+                viewMode !== 'month'
                   ? colors.primaryContainer
                   : consistencyPct >= 75
                     ? colors.primaryContainer
@@ -238,7 +243,7 @@ export default function TrainingCalendarScreen() {
                       : colors.secondaryContainer
               }
               textColor={
-                viewMode === 'heatmap'
+                viewMode !== 'month'
                   ? colors.onPrimaryContainer
                   : consistencyPct >= 75
                     ? colors.onPrimaryContainer
@@ -249,10 +254,10 @@ export default function TrainingCalendarScreen() {
             />
             <View style={{ flex: 1, gap: 6 }}>
               <Text style={styles.heroTitle}>
-                {viewMode === 'heatmap' ? `Last ${HEATMAP_WEEKS} weeks` : formatMonthTitle(cursor.year, cursor.month)}
+                {ytd ? 'Year to date' : viewMode !== 'month' ? `Last ${weekCount} weeks` : formatMonthTitle(cursor.year, cursor.month)}
               </Text>
               <Text style={styles.heroSub}>
-                {viewMode === 'heatmap'
+                {viewMode !== 'month'
                   ? `${heatmap.activeDays} active day${heatmap.activeDays === 1 ? '' : 's'}${heatmap.totalMinutes > 0 ? ` · ${formatHoursMinutes(heatmap.totalMinutes)}` : ''} · ${heatmap.totalSessions} session${heatmap.totalSessions === 1 ? '' : 's'}`
                   : `${summary.activeDays} active day${summary.activeDays === 1 ? '' : 's'}${summary.totalMinutes > 0 ? ` · ${formatHoursMinutes(summary.totalMinutes)}` : ''}${summary.gapDays > 0 ? ` · ${summary.gapDays} gap${summary.gapDays === 1 ? '' : 's'}` : ' · 0 gaps'}`}
               </Text>
@@ -261,8 +266,8 @@ export default function TrainingCalendarScreen() {
                   label={`${streaks.currentWeekStreak}w streak (${streaks.weeklyGoalDays}+/wk)`}
                   tone={streaks.currentWeekStreak > 0 ? 'accent' : 'neutral'}
                 />
-                {viewMode === 'heatmap' ? (
-                  <Chip label={`${heatmap.activeWeeks}/${HEATMAP_WEEKS} wks active (${heatmapActivePct}%)`} tone="tertiary" />
+                {viewMode !== 'month' ? (
+                  <Chip label={`${heatmap.activeWeeks}/${weekCount} wks active (${heatmapActivePct}%)`} tone="tertiary" />
                 ) : (
                   <Chip
                     label={summary.longestGapDays === 0 ? 'No gaps' : `Max gap ${summary.longestGapDays}d`}
@@ -331,7 +336,8 @@ export default function TrainingCalendarScreen() {
                 {rows.map((week, wIdx) => (
                   <View key={wIdx} style={styles.weekRow}>
                     {week.map((cell) => {
-                      const isSelected = selectedCell?.date === cell.date;
+                      if (ytd && (cell.date < yearStart || cell.date > today)) return <View key={cell.date} style={styles.heatCell} />;
+                          const isSelected = selectedCell?.date === cell.date;
                       const sportColor = cell.primarySport ? SPORT_META[cell.primarySport].color() : null;
                       const isGap = cell.inMonth && cell.status === 'gap';
                       const isRest = cell.inMonth && cell.status === 'rest_planned';
@@ -436,9 +442,10 @@ export default function TrainingCalendarScreen() {
                     {heatmap.weeks.map((week) => (
                       <View key={week.weekStart} style={styles.heatmapCol}>
                         <Text style={styles.heatmapMonthLabel} numberOfLines={1}>
-                          {week.monthLabel ?? ''}
+                          {ytd && week.weekStart <= yearStart ? 'Jan' : week.monthLabel ?? ''}
                         </Text>
                         {week.days.map((cell) => {
+                          if (ytd && (cell.date < yearStart || cell.date > today)) return <View key={cell.date} style={styles.heatCell} />;
                           const isSelected = selectedCell?.date === cell.date;
                           const cellColor =
                             cell.level > 0
@@ -580,11 +587,11 @@ export default function TrainingCalendarScreen() {
             <StreakStat label="Current week streak" value={`${streaks.currentWeekStreak}w`} sub={`Best ${streaks.longestWeekStreak}w (${streaks.weeklyGoalDays}+ days/wk)`} />
             <StreakStat label="No-gap streak" value={`${streaks.currentNoGapStreak}d`} sub="Rest & sick days keep it alive" />
             <StreakStat label="Active-day streak" value={`${streaks.currentActiveStreak}d`} sub={`Best ${streaks.longestActiveStreak}d in a row`} />
-            <StreakStat label="Month gaps" value={`${summary.gapDays}d`} sub={summary.longestGapDays > 0 ? `Longest gap ${summary.longestGapDays}d` : 'Clean month so far'} />
+            {!ytd && <StreakStat label="Month gaps" value={`${summary.gapDays}d`} sub={summary.longestGapDays > 0 ? `Longest gap ${summary.longestGapDays}d` : 'Clean month so far'} />}
           </View>
         </M3Enter>
 
-        {summary.bySport.length > 0 ? (
+        {!ytd && summary.bySport.length > 0 ? (
           <M3Enter index={5}>
             <SectionLabel>Sport mix this month</SectionLabel>
             <View style={styles.segStack}>

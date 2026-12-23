@@ -6,7 +6,7 @@
 import { WEEKDAY_LABELS, addDays, weekdayOf, type DateKey } from '../dates';
 import { SESSION_TYPES, type SessionType } from '../schedule';
 import type { PlanChange, PlannedSession, WeekContext } from './types';
-import { detailFor, isFreeDay, isLong, isRun, makeSession, sessionOn } from './weekBuilder';
+import { detailFor, isFreeDay, isReserved, isLong, isRun, makeSession, sessionOn } from './weekBuilder';
 
 /** Which missed sessions are worth re-placing, most important first. */
 const PRIORITY: SessionType[] = ['run_quality', 'run_easy', 'strength_lower', 'strength_upper', 'strength_light', 'tennis', 'mobility', 'rest'];
@@ -37,7 +37,7 @@ export interface RescheduleResult {
  */
 export function markDay(sessions: PlannedSession[], date: DateKey, status: 'sick' | 'travel' | 'skipped', ctx: WeekContext): RescheduleResult {
   const target = sessionOn(sessions, date);
-  if (!target) return { sessions, changes: [] };
+  if (!target || isReserved(target)) return { sessions, changes: [] };
   const changes: PlanChange[] = [];
   let out = sessions.map((s) => (s.date === date ? { ...s, status } : s));
   const wording = status === 'sick' ? 'sick day' : status === 'travel' ? 'travelling' : 'skipped';
@@ -63,7 +63,7 @@ export function markDay(sessions: PlannedSession[], date: DateKey, status: 'sick
 /** Finds a free day after `lost.date` this week where the session fits the rules. */
 export function placeSession(sessions: PlannedSession[], lost: PlannedSession, ctx: WeekContext): RescheduleResult {
   const candidates = sessions
-    .filter((s) => s.date > lost.date && s.date >= ctx.today && s.status === 'planned' && isFreeDay(s))
+    .filter((s) => s.date > lost.date && s.date >= ctx.today && s.status === 'planned' && isFreeDay(s) && !isReserved(s))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
 
   for (const free of candidates) {
@@ -72,7 +72,7 @@ export function placeSession(sessions: PlannedSession[], lost: PlannedSession, c
     if (problem) continue;
     const reason = `${SESSION_TYPES[lost.sessionType].label} moved from ${label(lost.date)} to ${label(free.date)}.`;
     return {
-      sessions: sessions.map((s) => (s === free ? { ...candidate, reason } : s)),
+      sessions: sessions.map((s) => (s === free ? { ...candidate, id: free.id, reason } : s)),
       changes: [{ ruleId: 'reschedule', date: free.date, reason }],
     };
   }
@@ -87,7 +87,7 @@ export function placeSession(sessions: PlannedSession[], lost: PlannedSession, c
 export function moveSession(sessions: PlannedSession[], fromDate: DateKey, toDate: DateKey, ctx: WeekContext): RescheduleResult {
   const from = sessionOn(sessions, fromDate);
   const to = sessionOn(sessions, toDate);
-  if (!from || !to || from === to || from.status !== 'planned' || to.status !== 'planned') return { sessions, changes: [] };
+  if (!from || !to || isReserved(from) || isReserved(to) || from === to || from.status !== 'planned' || to.status !== 'planned') return { sessions, changes: [] };
 
   const changes: PlanChange[] = [];
   let out = sessions.map((s) => {

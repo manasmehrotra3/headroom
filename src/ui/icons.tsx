@@ -21,6 +21,18 @@ function Icon({ color, size = 26, children }: IconProps & { children: ReactNode 
   );
 }
 
+export const ExpandIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <Path d="m6 9 6 6 6-6" />
+  </Icon>
+);
+
+export const WorkoutsIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <Path d="M3 12h4l3-8 4 16 3-8h4" />
+  </Icon>
+);
+
 export const TodayIcon = (props: IconProps) => (
   <Icon {...props}>
     <Circle cx={12} cy={12} r={4} />
@@ -191,6 +203,7 @@ export const SwimIcon = (props: IconProps) => (
 
 /** One icon per kind of session, for the week list and anywhere else a session is shown small. */
 export const SESSION_KIND_ICONS = {
+  race: RunIcon,
   strength: TrainIcon,
   run: RunIcon,
   bike: BikeIcon,

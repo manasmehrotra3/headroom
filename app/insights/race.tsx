@@ -1,11 +1,17 @@
-import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useReducer } from 'react';
 import { Text, View } from 'react-native';
 
-import { currentVdot } from '@/db/repos/planRepo';
-import { currentRaceContext, longestSessions, recentRides } from '@/db/repos/raceRepo';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
+import { db } from '@/db/client';
+import { activities } from '@/db/schema';
+import { loadSettings } from '@/db/repos/profileRepo';
+import { averageSwimPaceSecPer100m } from '@/domain/racePredictor';
+import { RaceDashboard } from '@/features/progress/RaceDashboard';
+import { currentVdot, weekSessions } from '@/db/repos/planRepo';
+import { currentRaceContext, listRaces, recentRaceActivities } from '@/db/repos/raceRepo';
 import { averageSpeedKmh } from '@/domain/cycling/workouts';
-import { addDays, startOfWeek, todayKey, WEEKDAYS, WEEKDAY_LABELS } from '@/domain/dates';
+import { addDays, startOfWeek, todayKey, weekdayOf, WEEKDAYS, WEEKDAY_LABELS } from '@/domain/dates';
 import {
   estimateRaceTime,
   longSessionMin,
@@ -13,8 +19,7 @@ import {
   PHASE_NOTES,
   RACE_TYPES,
   raceCountdown,
-  raceReadiness,
-  raceWeekSchedule,
+  raceContext,
 } from '@/domain/plan/race';
 import { SESSION_TYPES } from '@/domain/schedule';
 import { formatDuration } from '@/domain/units';
@@ -29,24 +34,22 @@ import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme'
 /** The race dashboard in Material 3 Expressive: countdown, phase, ramp, predicted finish, and readiness gaps. */
 export default function RaceScreen() {
   const today = todayKey();
-  const [data] = useState(() => {
-    const context = currentRaceContext(today);
+  const params = useLocalSearchParams<{ raceId?: string }>();
+  const [version, refresh] = useReducer((n: number) => n + 1, 0);
+  useFocusEffect(useCallback(() => { refresh(); }, []));
+  const stamp = useLiveQuery(db.select({ id: activities.id }).from(activities).limit(1)).updatedAt;
+  const data = useMemo(() => {
+    const selected = listRaces().find((r) => r.id === Number(params.raceId));
+    const context = selected ? raceContext(selected, today) : currentRaceContext(today);
     if (!context) return null;
     const spec = RACE_TYPES[context.race.type];
-    const longest = longestSessions();
-    const vdot = currentVdot();
-    const bikeSpeed = averageSpeedKmh(recentRides());
-    return {
-      context,
-      spec,
-      longest,
-      vdot,
-      estimate: estimateRaceTime(context.race.type, { vdot, bikeSpeedKmh: bikeSpeed, swimPaceSecPer100m: null }),
-      gaps: raceReadiness(context, longest),
-      week: raceWeekSchedule(context.race.type, undefined, startOfWeek(today)),
-      bikeSpeed,
-    };
-  });
+    const samples = recentRaceActivities(today);
+    const bikeSpeedKmh = averageSpeedKmh(samples.filter((a) => a.type === 'cycling'));
+    const swimPaceSecPer100m = averageSwimPaceSecPer100m(samples.filter((a) => a.type === 'swim'));
+    const estimate = estimateRaceTime(context.race.type, { vdot: currentVdot(), bikeSpeedKmh, swimPaceSecPer100m });
+    const week = weekSessions(startOfWeek(today));
+    return { context, spec, samples, estimate, week, enabled: loadSettings().raceDashboard };
+  }, [today, version, stamp, params.raceId]);
 
   if (!data) {
     return (
@@ -63,7 +66,7 @@ export default function RaceScreen() {
     );
   }
 
-  const { context, spec, estimate, gaps, week } = data;
+  const { context, spec, estimate, week } = data;
   const weeksLeft = Math.max(1, Math.ceil(context.weeks));
   const upcoming = Array.from({ length: Math.min(weeksLeft, 20) }, (_, i) => weeksLeft - i);
   const kind = spec.discipline === 'tri' ? 'bike' : 'run';
@@ -76,7 +79,7 @@ export default function RaceScreen() {
         <M3Enter index={0}>
           <View style={styles.heroCard}>
             <ScallopBadge
-              label={`${weeksLeft}w`}
+              label={context.weeks <= 0 ? 'Race' : `${weeksLeft}w`}
               size={80}
               backgroundColor={colors.tertiaryContainer}
               textColor={colors.onTertiaryContainer}
@@ -91,6 +94,9 @@ export default function RaceScreen() {
           </View>
         </M3Enter>
 
+        {data.enabled && context.weeks >= 0 ? (
+          <RaceDashboard key={context.race.id} context={context} today={today} samples={data.samples} predicted={estimate.totalSec} />
+        ) : null}
         <M3Enter index={1}>
           <Card tone="tertiary">
             <Text style={styles.phaseTitle}>{PHASE_LABELS[context.phase]}</Text>
@@ -99,7 +105,7 @@ export default function RaceScreen() {
         </M3Enter>
 
         <M3Enter index={2}>
-          <SectionLabel>This week&apos;s endurance targets</SectionLabel>
+          <SectionLabel>Phase targets before adjustments</SectionLabel>
           <Card>
             {context.longRideMin > 0 ? (
               <Text style={styles.targetLine}>
@@ -153,35 +159,14 @@ export default function RaceScreen() {
           </Card>
         </M3Enter>
 
-        <M3Enter index={5}>
-          <SectionLabel>Are you ready?</SectionLabel>
-          <View style={styles.segStack}>
-            {gaps.map((gap, idx) => (
-              <View
-                key={gap.message}
-                style={[
-                  styles.gapTile,
-                  segmentedCorners(idx === 0, idx === gaps.length - 1),
-                  { backgroundColor: gap.ok ? colors.successContainer : colors.warningContainer },
-                ]}
-              >
-                <Text style={[styles.gapText, { color: gap.ok ? colors.onSuccessContainer : colors.onWarningContainer }]}>
-                  {gap.ok ? '✓ ' : '! '}
-                  {gap.message}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </M3Enter>
-
         <M3Enter index={6}>
-          <SectionLabel>The race week template</SectionLabel>
+          <SectionLabel>This week’s plan</SectionLabel>
           <View style={styles.segStack}>
-            {WEEKDAYS.map((day, idx) => (
-              <View key={day} style={[styles.weekRow, segmentedCorners(idx === 0, idx === WEEKDAYS.length - 1)]}>
-                <Text style={styles.weekDay}>{WEEKDAY_LABELS[day]}</Text>
+            {week.map((session, idx) => (
+              <View key={session.date} style={[styles.weekRow, segmentedCorners(idx === 0, idx === WEEKDAYS.length - 1)]}>
+                <Text style={styles.weekDay}>{WEEKDAY_LABELS[weekdayOf(session.date)]}</Text>
                 <Text style={styles.weekSession} numberOfLines={1}>
-                  {SESSION_TYPES[week[day]].label}
+                  {session.detail.kind === 'race' ? session.detail.race.name : session.detail.kind === 'run' ? session.detail.title : SESSION_TYPES[session.sessionType].label}
                 </Text>
               </View>
             ))}

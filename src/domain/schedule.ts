@@ -15,10 +15,11 @@ export const SESSION_TYPE_IDS = [
   'tennis',
   'mobility',
   'rest',
+  'race',
 ] as const;
 export type SessionType = (typeof SESSION_TYPE_IDS)[number];
 
-export type SessionKind = 'strength' | 'run' | 'bike' | 'swim' | 'tennis' | 'mobility' | 'rest';
+export type SessionKind = 'strength' | 'run' | 'bike' | 'swim' | 'tennis' | 'mobility' | 'rest' | 'race';
 
 export const SESSION_TYPES: Record<SessionType, { label: string; kind: SessionKind; heavyLower: boolean; endurance: boolean }> = {
   strength_lower: { label: 'Strength: lower body + core', kind: 'strength', heavyLower: true, endurance: false },
@@ -34,6 +35,7 @@ export const SESSION_TYPES: Record<SessionType, { label: string; kind: SessionKi
   swim_endurance: { label: 'Swim: endurance', kind: 'swim', heavyLower: false, endurance: true },
   tennis: { label: 'Tennis', kind: 'tennis', heavyLower: false, endurance: false },
   mobility: { label: 'Mobility (15 min) or rest', kind: 'mobility', heavyLower: false, endurance: false },
+  race: { label: 'Race day', kind: 'race', heavyLower: false, endurance: false },
   rest: { label: 'Rest', kind: 'rest', heavyLower: false, endurance: false },
 };
 

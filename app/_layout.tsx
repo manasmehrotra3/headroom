@@ -9,7 +9,9 @@ import { eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { useFonts } from 'expo-font';
-import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import * as Notifications from 'expo-notifications';
+import { prepareDueReview } from '@/sync/weeklyReview';
+import { router, Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Appearance, AppState, Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
@@ -161,11 +163,27 @@ function App() {
   useEffect(() => {
     if (!onboarded) return;
     void onAppStart();
+    const handle = (response: Notifications.NotificationResponse | null) => {
+      if (!response?.notification.request.content.data?.review) return;
+      Notifications.clearLastNotificationResponse();
+      prepareDueReview();
+      router.navigate({ pathname: '/progress/review', params: { scheduled: 'yes' } });
+    };
+    const listener = Notifications.addNotificationResponseReceivedListener(handle);
+    handle(Notifications.getLastNotificationResponse());
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void onAppForeground();
     });
-    return () => sub.remove();
+    return () => { sub.remove(); listener.remove(); };
   }, [onboarded]);
+
+  useEffect(() => {
+    if (!onboarded || !data[0]?.weeklyReviewEnabled) return;
+    const tick = () => { if (AppState.currentState === 'active') prepareDueReview(); };
+    const timer = setInterval(tick, 30000);
+    tick();
+    return () => clearInterval(timer);
+  }, [onboarded, data[0]?.weeklyReviewEnabled]);
 
   if (!updatedAt) return <Loading />;
 

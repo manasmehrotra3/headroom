@@ -196,3 +196,23 @@ describe('progressHeadline', () => {
     expect(progressHeadline([{ label: 'running', status: 'unknown' }]).title).toBe('Nothing to compare yet');
   });
 });
+
+describe('year to date', () => {
+  it('has a single day and no prior-year comparison on January 1', () => {
+    const w = progressWindow('YTD', '2027-01-01');
+    expect(w.buckets).toEqual([{ from: w.to, to: w.to }]);
+    const runs = [activity('2026-12-31'), activity(w.to), activity('2027-01-02')];
+    expect(sportProgress(runs, 'run', w, LONG_AGO)).toMatchObject({ sessions: 1, metersPerWeek: 5000, previousMetersPerWeek: null });
+    expect(trainingTime(runs, w, LONG_AGO).minutesPerWeek).toBe(30);
+    expect(foodProgress([], w).days).toBe(1);
+  });
+
+  it.each([['2027-12-31', 365], ['2028-12-31', 366], ['2028-02-29', 60]] as const)('covers all days through %s', (end, days) => {
+    const w = progressWindow('YTD', end);
+    expect(w.from).toBe(end.slice(0, 4) + '-01-01');
+    expect(w.buckets[0].from).toBe(w.from);
+    expect(w.buckets.at(-1)?.to).toBe(end);
+    expect(foodProgress([], w).days).toBe(days);
+    w.buckets.slice(1).forEach((b, i) => expect(b.from).toBe(addDays(w.buckets[i].to, 1)));
+  });
+});

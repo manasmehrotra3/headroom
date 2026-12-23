@@ -127,7 +127,7 @@ export function YearlyGoalsCard({ summary }: { summary: YearlyGoalsSummary }) {
               key={item.sport}
               accessibilityRole="button"
               accessibilityLabel={`${meta.title}: ${formatGoalMiles(item.doneMi)} of ${formatGoalMiles(item.goalMi)} miles, ${item.percent}%`}
-              onPress={() => router.push({ pathname: '/progress/[sport]', params: { sport: item.sport, range: '1Y' } })}
+              onPress={() => router.push({ pathname: '/progress/[sport]', params: { sport: item.sport, range: 'YTD' } })}
               haptic="tap"
               scaleTo={0.985}
               style={styles.row}

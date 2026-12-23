@@ -7,6 +7,7 @@ export interface TargetInput {
   heightCm: number;
   weightKg: number;
   goalWeightKg: number;
+  objective?: 'goal' | 'maintenance';
   dailyActivity: DailyActivity;
 }
 
@@ -42,12 +43,13 @@ export function computeTargets(input: TargetInput, adjustKcal = 0): Targets {
   const n = TUNABLES.nutrition;
   const bmr = mifflinStJeor(input);
   const tdee = bmr * n.activityFactor[input.dailyActivity];
-  const atGoal = input.weightKg <= input.goalWeightKg;
+  const atGoal = isMaintenance(input);
+  if (atGoal) adjustKcal = 0;
   const rawDeficit = atGoal ? 0 : (input.weightKg * n.weeklyLossFraction * n.kcalPerKgFat) / 7;
   const deficitKcal = Math.min(n.maxDeficitKcal, Math.round(rawDeficit));
 
   let kcal = Math.round(tdee - deficitKcal + adjustKcal);
-  let reason = atGoal ? 'At goal weight: maintenance calories.' : `${Math.round(deficitKcal)} kcal/day deficit for about ${(n.weeklyLossFraction * 100).toFixed(1)}% of body weight per week.`;
+  let reason = atGoal ? 'Using maintenance calories. Weight-loss adjustments are off.' : `${Math.round(deficitKcal)} kcal/day deficit for about ${(n.weeklyLossFraction * 100).toFixed(1)}% of body weight per week.`;
   if (kcal < bmr) {
     kcal = Math.round(bmr);
     reason += ' Held at BMR as a floor.';
@@ -58,6 +60,10 @@ export function computeTargets(input: TargetInput, adjustKcal = 0): Targets {
   const fatG = Math.round(input.weightKg * n.fatMinGPerKg);
   const carbsG = Math.max(0, Math.round((kcal - proteinG * 4 - fatG * 9) / 4));
   return { bmr: Math.round(bmr), tdee: Math.round(tdee), deficitKcal, kcal, proteinG, fatG, carbsG, reason };
+}
+
+export function isMaintenance(input: Pick<TargetInput, 'objective' | 'weightKg' | 'goalWeightKg'>) {
+  return input.objective === 'maintenance' || input.weightKg <= input.goalWeightKg;
 }
 
 export type DayType = 'training' | 'rest' | 'normal';

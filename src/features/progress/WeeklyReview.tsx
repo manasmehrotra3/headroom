@@ -1,6 +1,6 @@
 import { asc } from 'drizzle-orm';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { TUNABLES } from '@/config/tunables';
@@ -8,7 +8,7 @@ import { getExercise } from '@/data/exercises';
 import { db } from '@/db/client';
 import { activitiesBetween } from '@/db/repos/activityRepo';
 import { loggingSummary } from '@/db/repos/nutritionRepo';
-import { changesForWeek, ensureNextWeek, weekSessions } from '@/db/repos/planRepo';
+import { changesForWeek, ensureWeek, weekSessions, sessionOnDate, refreshWeek, adjustToday } from '@/db/repos/planRepo';
 import { vo2PointsBetween } from '@/db/repos/recoveryRepo';
 import { allDoneSets } from '@/db/repos/workoutRepo';
 import { bodyMeasurements } from '@/db/schema';
@@ -18,6 +18,9 @@ import { SESSION_TYPES } from '@/domain/schedule';
 import { formatPace, paceSecPerMile } from '@/domain/units';
 import { vo2Summary } from '@/domain/vo2';
 import { weightTrend } from '@/domain/weightTrend';
+import { getSyncValue, setSyncValue } from '@/sync/syncService';
+import { reviewAdvice } from '@/sync/weeklyReview';
+import { M3Enter, M3Expand, hapticSuccess } from '@/ui/motion';
 import { Chip } from '@/ui/cards';
 import { Body, Button, Card } from '@/ui/components';
 import { ScallopBadge } from '@/ui/expressive';
@@ -25,12 +28,12 @@ import { formatLb, formatMonthDay, formatShortDate } from '@/ui/format';
 import { ScrubChart } from '@/ui/progressCharts';
 import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
-/** Sunday evening: weight, PRs, pace trend, adherence, and next week's plan with reasons. */
-export function WeeklyReview() {
-  const today = todayKey();
-  const weekStart = startOfWeek(today);
-  const weekEnd = addDays(weekStart, 6);
-  const [data] = useState(() => {
+export function WeeklyReview({ today }: { today: string }) {
+  const weekStart = addDays(today, -6);
+  const weekEnd = today;
+  const [message, setMessage] = useState('');
+  const [revision, update] = useState(0);
+  const data = useMemo(() => {
     const weights = weightTrend(
       db
         .select()
@@ -39,7 +42,7 @@ export function WeeklyReview() {
         .all()
         .flatMap((r) => (r.weightKg === null ? [] : [{ date: r.date, weightKg: r.weightKg }])),
     );
-    const thisWeek = weights.filter((p) => p.date >= weekStart).at(-1) ?? null;
+    const thisWeek = weights.filter((p) => p.date >= weekStart && p.date <= today).at(-1) ?? null;
     const lastWeek = weights.filter((p) => p.date < weekStart).at(-1) ?? null;
     const prs = strengthPrs(
       allDoneSets().map(({ set, date }) => ({ exerciseId: set.exerciseId, date, weightKg: set.weightKg, reps: set.reps })),
@@ -50,15 +53,62 @@ export function WeeklyReview() {
     const refHr = typicalRunHr(runs);
     const pace = refHr === null ? null : paceAtSimilarHr(runs.map((r) => ({ date: r.date, paceSecPerMile: paceSecPerMile(r.distanceM!, r.durationSec), avgHr: r.avgHr! })), refHr);
     const vo2 = vo2Summary(vo2PointsBetween(addDays(today, -TUNABLES.vo2.trendWindowDays), today), today);
-    const sessions = weekSessions(weekStart);
+    const start = startOfWeek(today);
+    const following = addDays(start, 7);
+    const current = ensureWeek(start, todayKey());
+    const sessions = [...weekSessions(addDays(start, -7)), ...current].filter((s) => s.date >= weekStart && s.date <= today);
     const food = loggingSummary(weekStart, today < weekEnd ? today : weekEnd);
-    const next = ensureNextWeek(today);
-    const nextChanges = changesForWeek(addDays(weekStart, 7));
-    return { thisWeek, lastWeek, prs, refHr, pace, vo2, adherence: adherence(sessions.filter((s) => s.date <= today)), sessions, food, next, nextChanges };
-  });
-
+    const next = [...current, ...ensureWeek(following, todayKey())].filter((s) => s.date > today && s.date <= addDays(today, 7));
+    const nextChanges = [...changesForWeek(start), ...changesForWeek(following)].filter((c) => c.date > today && c.date <= addDays(today, 7));
+    const advice = reviewAdvice(today);
+    const target = next.find((s) => s.date === (advice.change ?? advice.priority));
+    return { advice, target, thisWeek, lastWeek, prs, refHr, pace, vo2, adherence: adherence(sessions.filter((s) => s.date <= today)), sessions, food, next, nextChanges };
+  }, [today, revision]);
+  const { advice, target } = data;
+  const accept = () => {
+    if (!target) return;
+    const live = sessionOnDate(target.date);
+    if (!live || live.id !== target.id || live.status !== 'planned' || live.sessionType !== target.sessionType || target.date < todayKey()) {
+      setMessage('The plan changed. Check Train for the latest session.');
+      update((v) => v + 1);
+      return;
+    }
+    const key = advice.change ? 'reviewEasyRun' : 'reviewPriority';
+    const undo = getSyncValue(key) === target.date;
+    setSyncValue(key, undo ? '' : target.date);
+    refreshWeek(target.weekStart);
+    if (target.weekStart === startOfWeek(todayKey())) adjustToday();
+    setMessage(undo ? 'Removed from the plan.' : advice.change ? 'Easy run accepted for this week only.' : 'Priority saved to Train.');
+    update((v) => v + 1);
+    hapticSuccess();
+  };
+  const accepted = target && getSyncValue('reviewPriority') === target.date;
+  const easyDate = getSyncValue('reviewEasyRun');
+  const easy = data.next.find((s) => s.date === easyDate && s.status === 'planned' && s.date >= todayKey());
   return (
     <View>
+      <M3Enter index={1} layout>
+        <Card>
+          <Text style={styles.h}>Running this week</Text>
+          <Body>{advice.runMinutes} min · {advice.previousMinutes} min the week before</Body>
+          <Body dim>{advice.observation}</Body>
+          <Text style={styles.h}>Your next seven days</Text>
+          <Body>{advice.focus}</Body>
+          {target && target.date >= todayKey() ? <M3Expand key={target.date + revision}>
+            <Body dim>{formatShortDate(target.date)} · {target.detail.kind === 'run' ? target.detail.title : SESSION_TYPES[target.sessionType].label}</Body>
+            <Button label={advice.change ? 'Accept easy run' : accepted ? 'Remove priority' : 'Set as priority'} onPress={accept} />
+          </M3Expand> : null}
+          {easy ? <Button variant="secondary" label={'Undo easy run · ' + formatMonthDay(easy.date)} onPress={() => {
+            setSyncValue('reviewEasyRun', '');
+            refreshWeek(easy.weekStart);
+            if (easy.weekStart === startOfWeek(todayKey())) adjustToday();
+            setMessage('Restored the current training plan.');
+            update((v) => v + 1);
+          }} /> : null}
+          {message ? <Body dim>{message}</Body> : null}
+          <Button variant="secondary" label="Edit weekly schedule" onPress={() => router.push('/edit/schedule')} />
+        </Card>
+      </M3Enter>
       <Card tone="secondary">
         <View style={styles.heroHeader}>
           <Text style={styles.reviewHeading}>Weight & Adherence</Text>
@@ -103,7 +153,7 @@ export function WeeklyReview() {
             headline={formatPace(data.pace.points.at(-1)!.paceSecPerMile)}
             caption={
               data.pace.changeSecPerMile !== null
-                ? `Near ${data.refHr} bpm · ${Math.abs(Math.round(data.pace.changeSecPerMile))} s/mi ${data.pace.changeSecPerMile <= 0 ? 'faster' : 'slower'} than 12 weeks ago`
+                ? `Near ${data.refHr} bpm · ${Math.abs(Math.round(data.pace.changeSecPerMile))} s/mi ${data.pace.changeSecPerMile <= 0 ? 'faster' : 'slower'} over this period`
                 : `Runs near ${data.refHr} bpm`
             }
             kind="line"
@@ -128,11 +178,11 @@ export function WeeklyReview() {
       </Card>
 
       <Card>
-        <Text style={styles.h}>Next week</Text>
+        <Text style={styles.h}>Next seven days</Text>
         {data.next.map((s) => (
           <Body key={s.date} dim>
             {WEEKDAY_LABELS[weekdayOf(s.date)].slice(0, 3)}: {s.detail.kind === 'run' ? s.detail.title : SESSION_TYPES[s.sessionType].label}
-            {s.sessionType === 'rest' ? '' : ` · ${s.targetMin} min`}
+            {!s.targetMin ? '' : ` · ${s.targetMin} min`}
             {s.variant !== 'normal' ? ` · ${s.variant}` : ''}
           </Body>
         ))}
@@ -142,7 +192,7 @@ export function WeeklyReview() {
             • {c.reason}
           </Body>
         ))}
-        <Button variant="secondary" label="Open next week on the Train tab" onPress={() => router.push('/train')} />
+        <Button variant="secondary" label="Open Train" onPress={() => router.push('/train')} />
       </Card>
     </View>
   );

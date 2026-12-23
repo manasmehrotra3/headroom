@@ -1,6 +1,6 @@
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, gte, isNull, lte } from 'drizzle-orm';
 
-import { ageInYear, todayKey, type DateKey } from '@/domain/dates';
+import { addDays, ageInYear, todayKey, type DateKey } from '@/domain/dates';
 import { bikeZones, type BikeZones } from '@/domain/cycling/workouts';
 import { estimateMaxHr } from '@/domain/load';
 import { nextRace, raceContext, type Race, type RaceContext } from '@/domain/plan/race';
@@ -48,13 +48,12 @@ export function currentBikeZones(): BikeZones | null {
   return bikeZones(profile.maxHr ?? estimateMaxHr(ageInYear(profile.birthYear)));
 }
 
-/** Longest single run and ride actually completed, for the race-readiness check. */
-export function longestSessions(): { runMin: number; rideMin: number; swimM: number } {
-  const rows = db.select().from(activities).all().filter((a) => a.duplicateOf === null);
-  const longest = (type: 'run' | 'cycling') =>
-    rows.filter((a) => a.type === type).reduce((max, a) => Math.max(max, a.durationSec / 60), 0);
-  const swimM = rows.filter((a) => a.type === 'swim').reduce((max, a) => Math.max(max, a.distanceM ?? 0), 0);
-  return { runMin: longest('run'), rideMin: longest('cycling'), swimM };
+export function recentRaceActivities(today: DateKey) {
+  return db.select({
+    date: activities.date, type: activities.type, durationSec: activities.durationSec,
+    distanceM: activities.distanceM, avgHr: activities.avgHr, duplicateOf: activities.duplicateOf,
+  }).from(activities).where(and(isNull(activities.duplicateOf), gte(activities.date, addDays(today, -41)), lte(activities.date, today)))
+    .orderBy(asc(activities.startedAt)).all();
 }
 
 /** Recent rides, for the average-speed estimate used in the race prediction. */
