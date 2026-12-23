@@ -84,6 +84,7 @@ export default function TrainTab() {
       <TabHeader
         title={weekTitle}
         subtitle={isThisWeek ? 'Every change comes with its reason. Tap ▾ on any session to move or skip.' : "Preview built from this week's data."}
+        calendar={{ label: 'Training calendar', onPress: () => router.push('/progress/calendar') }}
       />
 
       <M3Enter index={0} style={{ marginBottom: space.md }}>
@@ -152,6 +153,7 @@ export default function TrainTab() {
 
       <SectionLabel>More</SectionLabel>
       <RowGroup>
+        <RowLink label="Training calendar" onPress={() => router.push('/progress/calendar')} />
         <RowLink label="Exercise library" onPress={() => router.push('/exercises')} />
         <RowLink label="Log an activity (tennis, walk, yoga…)" onPress={() => router.push('/log/activity')} />
         <RowLink label="Running paces" onPress={() => router.push('/edit/paces')} />

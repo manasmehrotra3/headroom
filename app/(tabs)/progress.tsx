@@ -31,7 +31,10 @@ export default function ProgressTab() {
 
   return (
     <Screen bottomInset>
-      <TabHeader title="Progress" />
+      <TabHeader
+        title="Progress"
+        calendar={{ label: 'Training calendar', onPress: () => router.push('/progress/calendar') }}
+      />
 
       <View style={{ marginBottom: space.md }}>
         <SegmentedControl options={PROGRESS_RANGES} value={range} onChange={setRange} />
@@ -65,6 +68,7 @@ export default function ProgressTab() {
 
       <SectionLabel>More</SectionLabel>
       <RowGroup>
+        <RowLink label="Training calendar" onPress={() => router.push('/progress/calendar')} />
         <RowLink label="Race predictor" onPress={() => router.push('/progress/predictor')} />
         <RowLink label="Log a weigh-in" onPress={() => router.push('/progress/weight')} />
         <RowLink label="Run history" onPress={() => router.push('/insights/runs')} />
