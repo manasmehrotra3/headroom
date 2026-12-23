@@ -10,7 +10,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { areaPath, labelIndexesByX, makeScale, nearestIndex, niceTicks, smoothPath, type Point } from './chartGeometry';
 import { Card } from './components';
 import { hapticSelect, M3_EASING_DECELERATE } from './motion';
-import { colors, font, space, themedStyles } from './theme';
+import { colors, font, space, themedStyles, typeface } from './theme';
 
 const AXIS_WIDTH = 38;
 const TOP = 12;
@@ -354,11 +354,11 @@ export function Sparkline({ values, color, kind = 'line', goal, height = 38 }: {
 
 const styles = themedStyles(() => ({
   layer: { position: 'absolute', left: 0, top: 0 },
-  title: { color: colors.onSurfaceVariant, fontSize: font.small + 1, fontWeight: '600' },
-  headline: { color: colors.onSurface, fontSize: font.display, fontWeight: '800', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
-  caption: { color: colors.onSurfaceVariant, fontSize: font.small, lineHeight: 18 },
+  title: { color: colors.onSurfaceVariant, fontSize: font.small + 1, ...typeface('bodyMedium') },
+  headline: { color: colors.onSurface, fontSize: font.display, ...typeface('metric'), letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  caption: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), lineHeight: 18 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 10, height: 10, borderRadius: 3 },
-  legendText: { color: colors.onSurfaceVariant, fontSize: font.small - 1, fontWeight: '600' },
+  legendText: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('bodyMedium') },
 }));

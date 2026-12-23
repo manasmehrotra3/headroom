@@ -63,8 +63,12 @@ export function updatePlan(workoutId: number, plan: PlanEntry[]): void {
   db.update(workoutLogs).set({ plan }).where(eq(workoutLogs.id, workoutId)).run();
 }
 
-export function logSet(input: { workoutId: number; exerciseId: string; setIndex: number; weightKg: number; reps: number; rpe: number; note: string }): void {
-  db.insert(setLogs).values({ ...input, loggedAt: new Date() }).run();
+export function logSet(input: { workoutId: number; exerciseId: string; setIndex: number; weightKg: number; reps: number; rpe: number; note: string; loggedAt?: Date }): void {
+  db.insert(setLogs).values({ ...input, loggedAt: input.loggedAt ?? new Date() }).run();
+}
+
+export function updateSet(id: number, input: { weightKg: number; reps: number; rpe: number; note: string }): void {
+  db.update(setLogs).set(input).where(eq(setLogs.id, id)).run();
 }
 
 export function deleteSet(id: number): void {

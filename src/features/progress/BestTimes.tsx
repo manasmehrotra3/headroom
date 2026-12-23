@@ -6,7 +6,7 @@ import { formatDuration, formatPace, METERS_PER_MILE } from '@/domain/units';
 import { Body } from '@/ui/components';
 import { formatMonthDay } from '@/ui/format';
 import { M3Pressable } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 import { previousLabel } from './format';
 
@@ -54,10 +54,10 @@ function Row({ time: { distance, best, previousSec } }: { time: BestTime }) {
 
 const styles = themedStyles(() => ({
   card: { backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, gap: space.md, marginBottom: space.md },
-  title: { color: colors.onSurface, fontSize: font.body + 1, fontWeight: '800' },
+  title: { color: colors.onSurface, fontSize: font.body + 1, ...typeface('title') },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  label: { color: colors.onSurface, fontSize: font.body, fontWeight: '700' },
-  sub: { color: colors.onSurfaceVariant, fontSize: font.small, marginTop: 1, fontVariant: ['tabular-nums'] },
-  time: { color: colors.onSurface, fontSize: font.large, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  change: { fontSize: font.small, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  label: { color: colors.onSurface, fontSize: font.body, ...typeface('heading') },
+  sub: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), marginTop: 1, fontVariant: ['tabular-nums'] },
+  time: { color: colors.onSurface, fontSize: font.large, ...typeface('metric'), fontVariant: ['tabular-nums'] },
+  change: { fontSize: font.small, ...typeface('bodyMedium'), fontVariant: ['tabular-nums'] },
 }));

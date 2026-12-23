@@ -19,12 +19,14 @@ import migrations from '@/db/migrations/migrations';
 import { ensureDefaults } from '@/db/repos/setup';
 import { settings } from '@/db/schema';
 import { onAppForeground, onAppStart } from '@/sync/appStart';
+import { SnackbarHost } from '@/ui/Snackbar';
 import {
   colors,
   font,
   setTheme,
   space,
   themeKey,
+  typeface,
   type ColorScheme,
   type FontPair,
   type ThemeMode,
@@ -68,18 +70,18 @@ const queryClient = new QueryClient();
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, padding: space.xl, justifyContent: 'center', gap: space.md }}>
-      <Text style={{ color: colors.text, fontSize: font.large, fontWeight: '600' }}>Something broke.</Text>
-      <Text style={{ color: colors.textDim, fontSize: font.body }}>
+      <Text style={{ color: colors.text, fontSize: font.large, ...typeface('heading') }}>Something broke.</Text>
+      <Text style={{ color: colors.textDim, fontSize: font.body, ...typeface('body') }}>
         Your data is safe: it lives in the database on this phone, and nothing here has touched it. Try again, and if it keeps happening the message below is what to report.
       </Text>
       <ScrollView style={{ maxHeight: 220 }}>
-        <Text style={{ color: colors.danger, fontSize: font.small }} selectable>
+        <Text style={{ color: colors.danger, fontSize: font.small, ...typeface('body') }} selectable>
           {error.message}
           {error.stack ? `\n\n${error.stack}` : ''}
         </Text>
       </ScrollView>
       <Pressable onPress={retry} style={{ minHeight: 48, borderRadius: 999, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: colors.accentText, fontSize: font.body, fontWeight: '600' }}>Try again</Text>
+        <Text style={{ color: colors.accentText, fontSize: font.body, ...typeface('bodyBold') }}>Try again</Text>
       </Pressable>
     </View>
   );
@@ -194,6 +196,7 @@ function App() {
           <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
         </Stack.Protected>
       </Stack>
+      <SnackbarHost />
     </View>
   );
 }

@@ -12,7 +12,7 @@ import { getExercise } from '@/data/exercises';
 import { db } from '@/db/client';
 import { loadAvailableEquipment, loadProfile, loadSettings } from '@/db/repos/profileRepo';
 import { todaysPainAreas } from '@/db/repos/recoveryRepo';
-import { abandonWorkout, exerciseHistory, finishWorkout, logSet, updatePlan, type PlanEntry } from '@/db/repos/workoutRepo';
+import { abandonWorkout, deleteSet, exerciseHistory, finishWorkout, logSet, updatePlan, updateSet, type PlanEntry, type SetRow } from '@/db/repos/workoutRepo';
 import { setLogs, workoutLogs } from '@/db/schema';
 import { suggestWeight } from '@/domain/strength/progression';
 import { estimateRemainingSec, secondsPerSet, suggestDrops, type RemainingWork } from '@/domain/strength/sessionTime';
@@ -29,7 +29,8 @@ import { Body, Button, Card } from '@/ui/components';
 import { AnimatedLinearBar, segmentedCorners } from '@/ui/expressive';
 import { formatLb } from '@/ui/format';
 import { M3_ITEM_ENTER, M3_LAYOUT, M3Enter, M3Expand, M3Pressable, M3Sheet } from '@/ui/motion';
-import { colors, font, radius, space, TAP_MIN, themedStyles } from '@/ui/theme';
+import { showSnackbar } from '@/ui/Snackbar';
+import { colors, font, radius, space, TAP_MIN, themedStyles, typeface } from '@/ui/theme';
 
 export default function WorkoutPlayer() {
   useKeepAwake();
@@ -48,6 +49,8 @@ export default function WorkoutPlayer() {
 
   const [swapFor, setSwapFor] = useState<Exercise | null>(null);
   const [cachedSwap, setCachedSwap] = useState<Exercise | null>(null);
+  const [editingSet, setEditingSet] = useState<{ set: SetRow; displayNum: number } | null>(null);
+  const [cachedEditSet, setCachedEditSet] = useState<{ set: SetRow; displayNum: number } | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [settings] = useState(loadSettings);
@@ -162,6 +165,44 @@ export default function WorkoutPlayer() {
     void scheduleRestNotification(entry.restSec, nextUp);
   };
 
+  const openEditSet = (set: SetRow, displayNum: number) => {
+    const payload = { set, displayNum };
+    setCachedEditSet(payload);
+    setEditingSet(payload);
+  };
+
+  const onSaveEditedSet = (input: SetInput) => {
+    const target = editingSet ?? cachedEditSet;
+    if (!target) return;
+    updateSet(target.set.id, input);
+    setEditingSet(null);
+    showSnackbar({ message: `Updated set ${target.displayNum}.`, tone: 'accent' });
+  };
+
+  const onDeleteEditedSet = () => {
+    const target = editingSet ?? cachedEditSet;
+    if (!target) return;
+    const removed = target.set;
+    deleteSet(removed.id);
+    setEditingSet(null);
+    showSnackbar({
+      message: `Removed set ${target.displayNum}.`,
+      actionLabel: 'Undo',
+      onAction: () => {
+        logSet({
+          workoutId: removed.workoutId,
+          exerciseId: removed.exerciseId,
+          setIndex: removed.setIndex,
+          weightKg: removed.weightKg,
+          reps: removed.reps,
+          rpe: removed.rpe,
+          note: removed.note ?? '',
+          loggedAt: removed.loggedAt,
+        });
+      },
+    });
+  };
+
   const applySwap = (replacement: Exercise) => {
     const newPlan = plan.flatMap((p, i) => {
       if (i !== current) return [p];
@@ -208,6 +249,7 @@ export default function WorkoutPlayer() {
   const projectedOver = elapsedSec + remainingSec - capSec;
   const activeSwap = swapFor ?? cachedSwap;
   const swapList = activeSwap ? swapOptions(activeSwap, context) : [];
+  const activeEditSet = editingSet ?? cachedEditSet;
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -235,10 +277,10 @@ export default function WorkoutPlayer() {
         {projectedOver > TUNABLES.strength.overCapWarnMin * 60 && drops.length > 0 && restEndsAt === null ? (
           <M3Expand>
             <Card style={{ backgroundColor: colors.warningContainer }}>
-              <Text style={{ color: colors.onWarningContainer, fontSize: font.body, fontWeight: '700' }}>
+              <Text style={{ color: colors.onWarningContainer, fontSize: font.body, ...typeface('heading') }}>
                 Running about {Math.ceil(projectedOver / 60)} min over the {TUNABLES.schedule.dailyCapMin}-min cap
               </Text>
-              <Text style={{ color: colors.onWarningContainer, opacity: 0.85, fontSize: font.small }}>
+              <Text style={{ color: colors.onWarningContainer, opacity: 0.85, fontSize: font.small, ...typeface('body') }}>
                 Suggested: {drops.map((d) => `drop ${d.setsToDrop} set${d.setsToDrop > 1 ? 's' : ''} of ${d.name}`).join(', ')}.
               </Text>
               <Button variant="primary" label="Apply and keep going" onPress={applyDrops} />
@@ -261,14 +303,24 @@ export default function WorkoutPlayer() {
 
           {doneSets.length > 0 ? (
             <Animated.View layout={M3_LAYOUT} style={styles.doneStack}>
-              {doneSets.map((s) => (
-                <Animated.View key={s.id} entering={M3_ITEM_ENTER} layout={M3_LAYOUT} style={styles.donePill}>
-                  <Text style={styles.doneText}>
-                    ✓ Set {s.setIndex + 1}: {exercise.loadType === 'weight' ? `${formatLb(s.weightKg, 1).replace('.0 lb', ' lb')} × ` : ''}
-                    {s.reps}
-                    {exercise.loadType === 'time' ? ' s' : ''} · RPE {s.rpe}
-                    {s.note ? ` · ${s.note}` : ''}
-                  </Text>
+              {doneSets.map((s, idx) => (
+                <Animated.View key={s.id} entering={M3_ITEM_ENTER} layout={M3_LAYOUT}>
+                  <M3Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Edit set ${idx + 1}`}
+                    onPress={() => openEditSet(s, idx + 1)}
+                    haptic="tap"
+                    scaleTo={0.98}
+                    style={styles.donePill}
+                  >
+                    <Text style={styles.doneText}>
+                      ✓ Set {idx + 1}: {exercise.loadType === 'weight' ? `${formatLb(s.weightKg, 1).replace('.0 lb', ' lb')} × ` : ''}
+                      {s.reps}
+                      {exercise.loadType === 'time' ? ' s' : ''} · RPE {s.rpe}
+                      {s.note ? ` · ${s.note}` : ''}
+                    </Text>
+                    <Text style={styles.doneEdit}>Edit</Text>
+                  </M3Pressable>
                 </Animated.View>
               ))}
             </Animated.View>
@@ -339,6 +391,40 @@ export default function WorkoutPlayer() {
         {swapList.length === 0 ? <Body dim>No alternative fits your equipment and today's pain areas.</Body> : null}
         <Button variant="secondary" label="Cancel" onPress={() => setSwapFor(null)} />
       </M3Sheet>
+
+      <M3Sheet visible={editingSet !== null} onClose={() => setEditingSet(null)}>
+        {activeEditSet ? (
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 540 }}>
+            <Text style={styles.sheetTitle}>Edit set {activeEditSet.displayNum}</Text>
+            <SetLogger
+              exercise={exercise}
+              setNumber={activeEditSet.displayNum}
+              totalSets={entry.sets}
+              reps={entry.reps}
+              prefill={{
+                weightKg: activeEditSet.set.weightKg,
+                reps: activeEditSet.set.reps,
+                rpe: activeEditSet.set.rpe,
+                note: activeEditSet.set.note ?? '',
+              }}
+              effortScale={settings.effortScale}
+              rpeCap={rpeCap}
+              onLog={onSaveEditedSet}
+              submitLabel="Save changes"
+              embedded
+            />
+            <View style={{ height: space.sm }} />
+            <View style={{ flexDirection: 'row', gap: space.sm }}>
+              <View style={{ flex: 1 }}>
+                <Button variant="danger" label="Delete set" onPress={onDeleteEditedSet} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button variant="secondary" label="Cancel" onPress={() => setEditingSet(null)} />
+              </View>
+            </View>
+          </ScrollView>
+        ) : null}
+      </M3Sheet>
     </SafeAreaView>
   );
 }
@@ -355,17 +441,27 @@ const styles = themedStyles(() => ({
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   leavePill: { backgroundColor: colors.surfaceHigh, paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill },
-  leaveText: { color: colors.onSurface, fontSize: font.small, fontWeight: '700' },
+  leaveText: { color: colors.onSurface, fontSize: font.small, ...typeface('bodyBold') },
   timerPill: { backgroundColor: colors.surfaceHigh, paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill },
-  headerTime: { color: colors.onSurface, fontSize: font.body, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  headerCap: { color: colors.onSurfaceVariant, fontWeight: '500' },
-  headerCount: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  name: { color: colors.onSurface, fontSize: font.title + 2, fontWeight: '800', letterSpacing: -0.3 },
-  target: { color: colors.primary, fontSize: font.body, fontWeight: '700', marginTop: space.xs },
-  reason: { color: colors.onSurfaceVariant, fontSize: font.small, marginTop: 4, marginBottom: space.md },
+  headerTime: { color: colors.onSurface, fontSize: font.body, ...typeface('metric'), fontVariant: ['tabular-nums'] },
+  headerCap: { color: colors.onSurfaceVariant, ...typeface('body') },
+  headerCount: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyBold'), fontVariant: ['tabular-nums'] },
+  name: { color: colors.onSurface, fontSize: font.title + 2, ...typeface('display'), letterSpacing: -0.3 },
+  target: { color: colors.primary, fontSize: font.body, ...typeface('bodyBold'), marginTop: space.xs },
+  reason: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), marginTop: 4, marginBottom: space.md },
   doneStack: { marginTop: space.sm, marginBottom: space.md, gap: 6 },
-  donePill: { backgroundColor: colors.surfaceLow, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 9 },
-  doneText: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '600' },
+  donePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    backgroundColor: colors.surfaceLow,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: 10,
+  },
+  doneText: { flex: 1, color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyMedium') },
+  doneEdit: { color: colors.primary, fontSize: font.caption + 1, ...typeface('bodyBold') },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
   action: {
     flexGrow: 1,
@@ -376,10 +472,10 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionText: { color: colors.onSurface, fontSize: font.small + 1, fontWeight: '700' },
-  finishEarly: { color: colors.onSurfaceVariant, fontSize: font.body, fontWeight: '600' },
-  sheetTitle: { color: colors.onSurface, fontSize: font.large, fontWeight: '800' },
+  actionText: { color: colors.onSurface, fontSize: font.small + 1, ...typeface('bodyBold') },
+  finishEarly: { color: colors.onSurfaceVariant, fontSize: font.body, ...typeface('bodyMedium') },
+  sheetTitle: { color: colors.onSurface, fontSize: font.large, ...typeface('title'), marginBottom: space.xs },
   option: { minHeight: TAP_MIN, justifyContent: 'center', paddingHorizontal: space.lg, backgroundColor: colors.surface },
-  optionName: { color: colors.onSurface, fontSize: font.body, fontWeight: '700' },
-  optionSub: { color: colors.onSurfaceVariant, fontSize: font.small },
+  optionName: { color: colors.onSurface, fontSize: font.body, ...typeface('heading') },
+  optionSub: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body') },
 }));

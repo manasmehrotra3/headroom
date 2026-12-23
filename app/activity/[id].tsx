@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 
 import { getExercise } from '@/data/exercises';
 import { db } from '@/db/client';
@@ -20,8 +20,10 @@ import { Chip } from '@/ui/cards';
 import { Body, Button, Card, Screen, SectionLabel, Title } from '@/ui/components';
 import { AnimatedLinearBar, ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
 import { formatClock, formatLb, formatLongDate } from '@/ui/format';
-import { M3Enter, hapticSuccess } from '@/ui/motion';
+import { M3Enter, M3Expand, hapticSuccess } from '@/ui/motion';
 import { ScrubChart } from '@/ui/progressCharts';
+import { SkeletonChartCard, SkeletonRowGroup } from '@/ui/Skeleton';
+import { showSnackbar } from '@/ui/Snackbar';
 import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const RPE_OPTIONS = [3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({ id: String(n), label: String(n) }));
@@ -141,6 +143,7 @@ export default function ActivityDetailScreen() {
     setActivityRpe(activity.id, rpe);
     recomputeRange(activity.date, todayKey());
     hapticSuccess();
+    showSnackbar({ message: `Saved session effort: RPE ${rpe}.`, tone: 'accent' });
   };
 
   const onDownloadFit = async () => {
@@ -149,7 +152,10 @@ export default function ActivityDetailScreen() {
     const res = await fetchFitForActivity(activity.id);
     setBusy(false);
     setStatus(res.message);
-    if (res.ok) hapticSuccess();
+    if (res.ok) {
+      hapticSuccess();
+      showSnackbar({ message: res.message, tone: 'accent' });
+    }
   };
 
   const onAttachFit = async () => {
@@ -162,6 +168,7 @@ export default function ActivityDetailScreen() {
     if (res.ok) {
       hapticSuccess();
       setStatus(res.message);
+      showSnackbar({ message: res.message, tone: 'accent' });
     } else {
       Alert.alert('Could not read FIT file', res.message);
     }
@@ -258,11 +265,12 @@ export default function ActivityDetailScreen() {
               <Body dim>{activity.note}</Body>
             </Card>
           ) : null}
-          {autoFetching ? (
-            <Card tone="low" style={styles.loadingRow}>
-              <ActivityIndicator color={colors.primary} size="small" />
-              <Text style={styles.loadingText}>Fetching Garmin FIT laps and charts…</Text>
-            </Card>
+          {autoFetching || (busy && !hasFullFitFile) ? (
+            <M3Expand>
+              <Text style={styles.loadingText}>Loading Garmin FIT telemetry and lap splits…</Text>
+              <SkeletonChartCard />
+              <SkeletonRowGroup count={3} />
+            </M3Expand>
           ) : null}
         </M3Enter>
 
@@ -451,43 +459,77 @@ export default function ActivityDetailScreen() {
           </M3Enter>
         ) : null}
 
-        {fit && fit.laps.length > 0 ? (
-          <M3Enter index={5}>
-            <SectionLabel>Laps & splits ({fit.laps.length})</SectionLabel>
-            <View style={styles.segStack}>
-              {fit.laps.map((lap, idx) => {
-                const pace = isRun && lap.avgSpeedMps ? speedToPaceSecPerMile(lap.avgSpeedMps) : null;
-                const swimPace = isSwim && lap.avgSpeedMps ? speedToSwimSecPer100m(lap.avgSpeedMps) : null;
-                const speed = isRide && lap.avgSpeedMps ? `${(lap.avgSpeedMps * 3.6).toFixed(1)} km/h` : null;
-                const distLabel = lap.distanceM
-                  ? isSwim
-                    ? `${Math.round(lap.distanceM)} m`
-                    : `${metersToMiles(lap.distanceM).toFixed(2)} mi`
-                  : formatDuration(lap.durationSec);
-                return (
-                  <View key={lap.index} style={[styles.lapRow, segmentedCorners(idx === 0, idx === fit.laps.length - 1)]}>
-                    <View style={styles.lapNum}>
-                      <Text style={styles.lapNumText}>{lap.index}</Text>
+        {fit && fit.laps.length > 0 ? (() => {
+          const lapSpeeds = fit.laps
+            .map((l) => l.avgSpeedMps)
+            .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+          const minLapSpeed = lapSpeeds.length > 0 ? Math.min(...lapSpeeds) : 0;
+          const maxLapSpeed = lapSpeeds.length > 0 ? Math.max(...lapSpeeds) : 0;
+          const hasSpeedSpread = lapSpeeds.length > 1 && maxLapSpeed > minLapSpeed * 1.015;
+          const fastestIdx = hasSpeedSpread
+            ? fit.laps.findIndex((l) => l.avgSpeedMps === maxLapSpeed)
+            : -1;
+          const lapBarColor = isRun ? colors.sportRun : isSwim ? colors.sportSwim : isRide ? colors.sportCycling : colors.primary;
+
+          return (
+            <M3Enter index={5}>
+              <SectionLabel>Laps & splits ({fit.laps.length})</SectionLabel>
+              <View style={styles.segStack}>
+                {fit.laps.map((lap, idx) => {
+                  const pace = isRun && lap.avgSpeedMps ? speedToPaceSecPerMile(lap.avgSpeedMps) : null;
+                  const swimPace = isSwim && lap.avgSpeedMps ? speedToSwimSecPer100m(lap.avgSpeedMps) : null;
+                  const speed = isRide && lap.avgSpeedMps ? `${(lap.avgSpeedMps * 3.6).toFixed(1)} km/h` : null;
+                  const distLabel = lap.distanceM
+                    ? isSwim
+                      ? `${Math.round(lap.distanceM)} m`
+                      : `${metersToMiles(lap.distanceM).toFixed(2)} mi`
+                    : formatDuration(lap.durationSec);
+                  const speedRatio =
+                    lap.avgSpeedMps && maxLapSpeed > 0
+                      ? hasSpeedSpread
+                        ? 0.24 + ((lap.avgSpeedMps - minLapSpeed) / (maxLapSpeed - minLapSpeed)) * 0.76
+                        : Math.min(1, lap.avgSpeedMps / maxLapSpeed)
+                      : null;
+                  const isFastest = idx === fastestIdx;
+                  return (
+                    <View key={lap.index} style={[styles.lapRow, segmentedCorners(idx === 0, idx === fit.laps.length - 1)]}>
+                      <View style={[styles.lapNum, isFastest && styles.lapNumFastest]}>
+                        <Text style={[styles.lapNumText, isFastest && styles.lapNumTextFastest]}>{lap.index}</Text>
+                      </View>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <View style={styles.lapTopLine}>
+                          <Text style={styles.lapTitle}>
+                            {distLabel}
+                            {pace ? ` · ${formatPace(pace)}` : swimPace ? ` · ${formatSwimPace(swimPace)}` : speed ? ` · ${speed}` : ''}
+                          </Text>
+                          {isFastest ? (
+                            <View style={styles.fastestPill}>
+                              <Text style={styles.fastestPillText}>Fastest</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        {speedRatio !== null ? (
+                          <AnimatedLinearBar
+                            progress={speedRatio}
+                            color={isFastest ? colors.primary : lapBarColor}
+                            height={5}
+                          />
+                        ) : null}
+                        <Text style={styles.lapMeta}>
+                          {formatDuration(lap.durationSec)}
+                          {lap.avgHr ? ` · ${lap.avgHr} bpm` : ''}
+                          {lap.avgCadence ? ` · ${lap.avgCadence} ${cadenceUnit}` : ''}
+                          {lap.avgPowerW ? ` · ${lap.avgPowerW} W` : ''}
+                          {lap.ascentM ? ` · +${lap.ascentM} m` : ''}
+                        </Text>
+                      </View>
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.lapTitle}>
-                        {distLabel}
-                        {pace ? ` · ${formatPace(pace)}` : swimPace ? ` · ${formatSwimPace(swimPace)}` : speed ? ` · ${speed}` : ''}
-                      </Text>
-                      <Text style={styles.lapMeta}>
-                        {formatDuration(lap.durationSec)}
-                        {lap.avgHr ? ` · ${lap.avgHr} bpm` : ''}
-                        {lap.avgCadence ? ` · ${lap.avgCadence} ${cadenceUnit}` : ''}
-                        {lap.avgPowerW ? ` · ${lap.avgPowerW} W` : ''}
-                        {lap.ascentM ? ` · +${lap.ascentM} m` : ''}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
-          </M3Enter>
-        ) : null}
+                  );
+                })}
+              </View>
+            </M3Enter>
+          );
+        })() : null}
 
         <M3Enter index={6}>
           <SectionLabel>Session effort (RPE)</SectionLabel>
@@ -561,8 +603,7 @@ export default function ActivityDetailScreen() {
 
 const styles = themedStyles(() => ({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md },
-  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  loadingText: { color: colors.onSurfaceVariant, fontSize: font.small + 1, ...typeface('bodyMedium') },
+  loadingText: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyMedium'), marginBottom: space.sm },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginBottom: space.md },
   statBox: {
     width: '48.4%',
@@ -607,8 +648,20 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  lapNumFastest: {
+    backgroundColor: colors.primary,
+  },
   lapNumText: { color: colors.onPrimaryContainer, fontSize: font.small, ...typeface('metric'), fontVariant: ['tabular-nums'] },
-  lapTitle: { color: colors.onSurface, fontSize: font.body, ...typeface('heading'), fontVariant: ['tabular-nums'] },
-  lapMeta: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), marginTop: 2, fontVariant: ['tabular-nums'] },
+  lapNumTextFastest: { color: colors.onPrimary },
+  lapTopLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+  fastestPill: {
+    backgroundColor: colors.primaryContainer,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  fastestPillText: { color: colors.onPrimaryContainer, fontSize: font.caption, ...typeface('label') },
+  lapTitle: { color: colors.onSurface, fontSize: font.body, ...typeface('heading'), fontVariant: ['tabular-nums'], flexShrink: 1 },
+  lapMeta: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), fontVariant: ['tabular-nums'] },
   fitActions: { gap: space.sm, marginTop: space.xs },
 }));

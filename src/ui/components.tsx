@@ -301,7 +301,7 @@ function AnimatedChip({
         <M3Checkmark visible={selected}>
           <CheckIcon color={colors.onPrimary} size={15} />
         </M3Checkmark>
-        <Text style={[styles.chipLabel, selected && { color: colors.onPrimary, fontWeight: '700' }]}>{label}</Text>
+        <Text style={[styles.chipLabel, selected && { color: colors.onPrimary, ...typeface('bodyBold') }]}>{label}</Text>
       </Animated.View>
     </M3Pressable>
   );
@@ -477,7 +477,7 @@ export function ErrorList({ errors }: { errors: string[] }) {
     <M3Expand>
       <Animated.View style={[styles.errorBox, shakeStyle]}>
         {errors.map((error) => (
-          <Text key={error} style={{ color: colors.onErrorContainer, fontSize: font.body, fontWeight: '500' }}>
+          <Text key={error} style={{ color: colors.onErrorContainer, fontSize: font.body, ...typeface('bodyMedium') }}>
             {error}
           </Text>
         ))}

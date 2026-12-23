@@ -7,7 +7,7 @@ import { kgToLb, lbToKg, roundTo } from '@/domain/units';
 import { Button, Stepper } from '@/ui/components';
 import { ConnectedButtonGroup } from '@/ui/expressive';
 import { M3Expand, M3Pressable, hapticSuccess } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 export interface SetInput {
   weightKg: number;
@@ -32,6 +32,8 @@ export function SetLogger({
   effortScale,
   rpeCap,
   onLog,
+  submitLabel,
+  embedded = false,
 }: {
   exercise: Exercise;
   setNumber: number;
@@ -41,19 +43,22 @@ export function SetLogger({
   effortScale: 'rpe' | 'rir';
   rpeCap: number | null;
   onLog: (set: SetInput) => void;
+  submitLabel?: string;
+  embedded?: boolean;
 }) {
   const [weightLb, setWeightLb] = useState(roundTo(kgToLb(prefill.weightKg), 0.5));
   const [repCount, setRepCount] = useState(prefill.reps);
   const [rpe, setRpe] = useState(prefill.rpe);
-  const [note, setNote] = useState('');
-  const [showNote, setShowNote] = useState(false);
+  const [note, setNote] = useState(prefill.note);
+  const [showNote, setShowNote] = useState(prefill.note.length > 0);
 
   useEffect(() => {
     setWeightLb(roundTo(kgToLb(prefill.weightKg), 0.5));
     setRepCount(prefill.reps);
     setRpe(prefill.rpe);
-    setNote('');
-  }, [exercise.id, setNumber, prefill.weightKg, prefill.reps, prefill.rpe]);
+    setNote(prefill.note);
+    setShowNote(prefill.note.length > 0);
+  }, [exercise.id, setNumber, prefill.weightKg, prefill.reps, prefill.rpe, prefill.note]);
 
   const isTime = exercise.loadType === 'time';
   const hasWeight = exercise.loadType === 'weight';
@@ -67,7 +72,7 @@ export function SetLogger({
   const warnIds = rpeCap !== null ? effortOptions.filter((o) => Number(o.id) > rpeCap).map((o) => o.id) : undefined;
 
   return (
-    <View style={styles.card}>
+    <View style={embedded ? styles.embedded : styles.card}>
       <Text style={styles.heading}>
         Set {setNumber} of {totalSets} · target {reps[0]}–{reps[1]} {isTime ? 'sec' : 'reps'}
       </Text>
@@ -130,7 +135,7 @@ export function SetLogger({
       )}
 
       <Button
-        label={`Log set ${setNumber}`}
+        label={submitLabel ?? `Log set ${setNumber}`}
         onPress={() => {
           hapticSuccess();
           onLog({ weightKg: hasWeight ? lbToKg(weightLb) : 0, reps: repCount, rpe, note: note.trim() });
@@ -142,9 +147,10 @@ export function SetLogger({
 
 const styles = themedStyles(() => ({
   card: { backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, marginBottom: space.md },
-  heading: { color: colors.onSurfaceVariant, fontSize: font.small + 1, fontWeight: '700', marginBottom: space.md },
-  fieldLabel: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '600', marginBottom: space.xs },
-  hint: { color: colors.onSurfaceVariant, fontSize: font.small - 1, marginTop: space.sm, marginBottom: space.md },
+  embedded: { paddingTop: space.xs },
+  heading: { color: colors.onSurfaceVariant, fontSize: font.small + 1, ...typeface('heading'), marginBottom: space.md },
+  fieldLabel: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyMedium'), marginBottom: space.xs },
+  hint: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body'), marginTop: space.sm, marginBottom: space.md },
   note: {
     minHeight: 50,
     borderRadius: radius.md,
@@ -155,6 +161,7 @@ const styles = themedStyles(() => ({
     paddingHorizontal: space.md,
     marginBottom: space.md,
     fontSize: font.body,
+    ...typeface('body'),
   },
   noteToggle: {
     alignSelf: 'flex-start',
@@ -164,5 +171,5 @@ const styles = themedStyles(() => ({
     borderRadius: radius.pill,
     marginBottom: space.md,
   },
-  noteToggleText: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '600' },
+  noteToggleText: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyMedium') },
 }));

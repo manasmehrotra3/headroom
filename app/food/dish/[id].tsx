@@ -10,7 +10,7 @@ import { Chip } from '@/ui/cards';
 import { Body, Button, Card, Screen, SectionLabel } from '@/ui/components';
 import { segmentedCorners } from '@/ui/expressive';
 import { M3Enter, M3Pressable, hapticSelect, hapticSuccess } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 function formatQty(qty: number, unit: string): string {
   if (unit === 'g' || unit === 'ml') {
@@ -205,7 +205,7 @@ export default function DishRecipeScreen() {
 
 const styles = themedStyles(() => ({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  dishTitle: { color: colors.onSurface, fontSize: font.title, fontWeight: '800', letterSpacing: -0.3, marginTop: 2 },
+  dishTitle: { color: colors.onSurface, fontSize: font.title, ...typeface('display'), letterSpacing: -0.3, marginTop: 2 },
   macroGrid: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
   macroBox: {
     flex: 1,
@@ -214,9 +214,9 @@ const styles = themedStyles(() => ({
     paddingVertical: 10,
     alignItems: 'center',
   },
-  macroVal: { color: colors.onSurface, fontSize: font.large, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  macroLabel: { color: colors.onSurfaceVariant, fontSize: font.caption, fontWeight: '600', marginTop: 2 },
-  fiberNote: { color: colors.onSurfaceVariant, fontSize: font.small - 1, marginTop: 2 },
+  macroVal: { color: colors.onSurface, fontSize: font.large, ...typeface('metric'), fontVariant: ['tabular-nums'] },
+  macroLabel: { color: colors.onSurfaceVariant, fontSize: font.caption, ...typeface('bodyMedium'), marginTop: 2 },
+  fiberNote: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body'), marginTop: 2 },
   segStack: { gap: 3, marginBottom: space.sm },
   ingRow: {
     flexDirection: 'row',
@@ -236,11 +236,11 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
   },
   checkCircleOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  checkMark: { color: colors.onPrimary, fontSize: 13, fontWeight: '800' },
-  ingName: { flex: 1, color: colors.onSurface, fontSize: font.body, fontWeight: '600' },
-  ingQty: { color: colors.primary, fontSize: font.body, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  checkMark: { color: colors.onPrimary, fontSize: 13, ...typeface('bodyBold') },
+  ingName: { flex: 1, color: colors.onSurface, fontSize: font.body, ...typeface('bodyMedium') },
+  ingQty: { color: colors.primary, fontSize: font.body, ...typeface('bodyBold'), fontVariant: ['tabular-nums'] },
   tickedText: { textDecorationLine: 'line-through', opacity: 0.65 },
-  staplesNote: { color: colors.onSurfaceVariant, fontSize: font.small - 1, marginBottom: space.sm, paddingHorizontal: space.xs },
+  staplesNote: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body'), marginBottom: space.sm, paddingHorizontal: space.xs },
   stepRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -257,8 +257,8 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     marginTop: 1,
   },
-  stepNumText: { color: colors.onPrimaryContainer, fontSize: font.small, fontWeight: '800' },
-  stepText: { flex: 1, color: colors.onSurface, fontSize: font.body, lineHeight: 22 },
-  tipTitle: { color: colors.onTertiaryContainer, fontSize: font.caption + 1, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.8 },
-  tipBody: { color: colors.onTertiaryContainer, fontSize: font.body, lineHeight: 21 },
+  stepNumText: { color: colors.onPrimaryContainer, fontSize: font.small, ...typeface('metric') },
+  stepText: { flex: 1, color: colors.onSurface, fontSize: font.body, ...typeface('body'), lineHeight: 22 },
+  tipTitle: { color: colors.onTertiaryContainer, fontSize: font.caption + 1, ...typeface('label'), textTransform: 'uppercase', letterSpacing: 0.8 },
+  tipBody: { color: colors.onTertiaryContainer, fontSize: font.body, ...typeface('body'), lineHeight: 21 },
 }));

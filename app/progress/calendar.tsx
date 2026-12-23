@@ -1,13 +1,14 @@
 import { and, desc, gte, isNull, lte } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { ScrollView, Text, View } from 'react-native';
 
 import { db } from '@/db/client';
 import { activities, plannedSessions, type ActivityType } from '@/db/schema';
 import { fromDateKey, todayKey, type DateKey } from '@/domain/dates';
 import {
+  buildHeatmapGrid,
   buildMonthGrid,
   computeStreaks,
   formatMonthTitle,
@@ -15,6 +16,8 @@ import {
   monthGridBounds,
   shiftMonth,
   type CalendarDayCell,
+  type HeatmapDayCell,
+  type HeatmapLevel,
 } from '@/domain/trainingCalendar';
 import { formatDuration, metersToMiles } from '@/domain/units';
 import { Chip } from '@/ui/cards';
@@ -46,6 +49,16 @@ const FILTER_OPTIONS: readonly { id: ActivityType | 'all'; label: string }[] = [
   { id: 'tennis', label: 'Tennis' },
 ];
 
+const VIEW_MODE_OPTIONS = [
+  { id: 'month', label: 'Month' },
+  { id: 'heatmap', label: '6M Heatmap' },
+] as const;
+
+type CalendarViewMode = (typeof VIEW_MODE_OPTIONS)[number]['id'];
+
+const HEATMAP_WEEKS = 26;
+const HEATMAP_OPACITY: Record<HeatmapLevel, number> = { 0: 0, 1: 0.32, 2: 0.56, 3: 0.78, 4: 1 };
+
 /**
  * Month training calendar colored by sport, highlighting consistency, streaks, planned rest,
  * and missed gaps. Tap any day to inspect sessions or open full FIT details.
@@ -53,10 +66,12 @@ const FILTER_OPTIONS: readonly { id: ActivityType | 'all'; label: string }[] = [
 export default function TrainingCalendarScreen() {
   const today = todayKey();
   const todayDate = fromDateKey(today);
+  const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
   const [cursor, setCursor] = useState(() => ({ year: todayDate.getFullYear(), month: todayDate.getMonth() }));
   const [monthDir, setMonthDir] = useState<'up' | 'left' | 'right' | 'fade'>('fade');
   const [selectedDate, setSelectedDate] = useState<DateKey>(today);
   const [sportFilter, setSportFilter] = useState<ActivityType | 'all'>('all');
+  const heatmapScrollRef = useRef<ScrollView>(null);
 
   const bounds = useMemo(() => monthGridBounds(cursor.year, cursor.month), [cursor.year, cursor.month]);
 
@@ -94,22 +109,25 @@ export default function TrainingCalendarScreen() {
     [bounds.from, bounds.to],
   );
 
-  const monthActivities = useMemo(
+  const allCalendarActivities = useMemo(
     () =>
-      allActivityRows
-        .filter((a) => a.date >= bounds.from && a.date <= bounds.to)
-        .map((a) => ({
-          id: a.id,
-          date: a.date,
-          type: a.type,
-          title: a.title,
-          durationSec: a.durationSec,
-          distanceM: a.distanceM,
-          avgHr: a.avgHr,
-          rpe: a.rpe,
-          hasFit: Boolean(a.fitDetail),
-        })),
-    [allActivityRows, bounds.from, bounds.to],
+      allActivityRows.map((a) => ({
+        id: a.id,
+        date: a.date,
+        type: a.type,
+        title: a.title,
+        durationSec: a.durationSec,
+        distanceM: a.distanceM,
+        avgHr: a.avgHr,
+        rpe: a.rpe,
+        hasFit: Boolean(a.fitDetail),
+      })),
+    [allActivityRows],
+  );
+
+  const monthActivities = useMemo(
+    () => allCalendarActivities.filter((a) => a.date >= bounds.from && a.date <= bounds.to),
+    [allCalendarActivities, bounds.from, bounds.to],
   );
 
   const cells = useMemo(
@@ -123,6 +141,18 @@ export default function TrainingCalendarScreen() {
         sportFilter,
       }),
     [cursor.year, cursor.month, today, monthActivities, allPlannedRows, sportFilter],
+  );
+
+  const heatmap = useMemo(
+    () =>
+      buildHeatmapGrid({
+        today,
+        weekCount: HEATMAP_WEEKS,
+        activities: allCalendarActivities,
+        planned: allPlannedRows,
+        sportFilter,
+      }),
+    [today, allCalendarActivities, allPlannedRows, sportFilter],
   );
 
   const summary = useMemo(() => monthConsistency(cells, today), [cells, today]);
@@ -142,8 +172,18 @@ export default function TrainingCalendarScreen() {
     });
   }, [allActivityRows, allPlannedRows, sportFilter, today]);
 
-  const selectedCell: CalendarDayCell | null =
-    cells.find((c) => c.date === selectedDate) ?? cells.find((c) => c.isToday) ?? cells.find((c) => c.inMonth) ?? null;
+  const heatmapDayLookup = useMemo(() => {
+    const map = new Map<DateKey, HeatmapDayCell>();
+    for (const w of heatmap.weeks) {
+      for (const d of w.days) map.set(d.date, d);
+    }
+    return map;
+  }, [heatmap]);
+
+  const selectedCell: Pick<CalendarDayCell, 'date' | 'isToday' | 'isFuture' | 'activities' | 'totalMin' | 'planned' | 'status'> | null =
+    viewMode === 'heatmap'
+      ? (heatmapDayLookup.get(selectedDate) ?? heatmapDayLookup.get(today) ?? null)
+      : (cells.find((c) => c.date === selectedDate) ?? cells.find((c) => c.isToday) ?? cells.find((c) => c.inMonth) ?? null);
 
   const isCurrentMonth = cursor.year === todayDate.getFullYear() && cursor.month === todayDate.getMonth();
   const navValue: 'prev' | 'current' | 'next' =
@@ -176,6 +216,8 @@ export default function TrainingCalendarScreen() {
 
   const consistencyPct = Math.round(summary.consistencyRate * 100);
   const dark = colorScheme() === 'dark';
+  const heatmapBaseColor = sportFilter === 'all' ? colors.primary : SPORT_META[sportFilter].color();
+  const heatmapActivePct = Math.round((heatmap.activeWeeks / HEATMAP_WEEKS) * 100);
 
   return (
     <>
@@ -184,45 +226,73 @@ export default function TrainingCalendarScreen() {
         <M3Enter index={0}>
           <View style={styles.heroCard}>
             <ScallopBadge
-              label={`${consistencyPct}%`}
+              label={viewMode === 'heatmap' ? `${heatmap.activeDays}d` : `${consistencyPct}%`}
               size={82}
-              backgroundColor={consistencyPct >= 75 ? colors.primaryContainer : consistencyPct >= 50 ? colors.warningContainer : colors.secondaryContainer}
-              textColor={consistencyPct >= 75 ? colors.onPrimaryContainer : consistencyPct >= 50 ? colors.onWarningContainer : colors.onSecondaryContainer}
+              backgroundColor={
+                viewMode === 'heatmap'
+                  ? colors.primaryContainer
+                  : consistencyPct >= 75
+                    ? colors.primaryContainer
+                    : consistencyPct >= 50
+                      ? colors.warningContainer
+                      : colors.secondaryContainer
+              }
+              textColor={
+                viewMode === 'heatmap'
+                  ? colors.onPrimaryContainer
+                  : consistencyPct >= 75
+                    ? colors.onPrimaryContainer
+                    : consistencyPct >= 50
+                      ? colors.onWarningContainer
+                      : colors.onSecondaryContainer
+              }
             />
             <View style={{ flex: 1, gap: 6 }}>
-              <Text style={styles.heroTitle}>{formatMonthTitle(cursor.year, cursor.month)}</Text>
+              <Text style={styles.heroTitle}>
+                {viewMode === 'heatmap' ? `Last ${HEATMAP_WEEKS} weeks` : formatMonthTitle(cursor.year, cursor.month)}
+              </Text>
               <Text style={styles.heroSub}>
-                {summary.activeDays} active day{summary.activeDays === 1 ? '' : 's'}
-                {summary.totalMinutes > 0 ? ` · ${formatHoursMinutes(summary.totalMinutes)}` : ''}
-                {summary.gapDays > 0 ? ` · ${summary.gapDays} gap${summary.gapDays === 1 ? '' : 's'}` : ' · 0 gaps'}
+                {viewMode === 'heatmap'
+                  ? `${heatmap.activeDays} active day${heatmap.activeDays === 1 ? '' : 's'}${heatmap.totalMinutes > 0 ? ` · ${formatHoursMinutes(heatmap.totalMinutes)}` : ''} · ${heatmap.totalSessions} session${heatmap.totalSessions === 1 ? '' : 's'}`
+                  : `${summary.activeDays} active day${summary.activeDays === 1 ? '' : 's'}${summary.totalMinutes > 0 ? ` · ${formatHoursMinutes(summary.totalMinutes)}` : ''}${summary.gapDays > 0 ? ` · ${summary.gapDays} gap${summary.gapDays === 1 ? '' : 's'}` : ' · 0 gaps'}`}
               </Text>
               <View style={styles.heroChips}>
                 <Chip
                   label={`${streaks.currentWeekStreak}w streak (${streaks.weeklyGoalDays}+/wk)`}
                   tone={streaks.currentWeekStreak > 0 ? 'accent' : 'neutral'}
                 />
-                <Chip
-                  label={summary.longestGapDays === 0 ? 'No gaps' : `Max gap ${summary.longestGapDays}d`}
-                  tone={summary.longestGapDays >= 3 ? 'warning' : 'tertiary'}
-                />
+                {viewMode === 'heatmap' ? (
+                  <Chip label={`${heatmap.activeWeeks}/${HEATMAP_WEEKS} wks active (${heatmapActivePct}%)`} tone="tertiary" />
+                ) : (
+                  <Chip
+                    label={summary.longestGapDays === 0 ? 'No gaps' : `Max gap ${summary.longestGapDays}d`}
+                    tone={summary.longestGapDays >= 3 ? 'warning' : 'tertiary'}
+                  />
+                )}
               </View>
             </View>
           </View>
         </M3Enter>
 
         <M3Enter index={1}>
-          <View style={{ marginBottom: space.md }}>
-            <ConnectedButtonGroup
-              options={[
-                { id: 'prev', label: '‹ Prev' },
-                { id: 'current', label: isCurrentMonth ? 'This month' : 'Today' },
-                { id: 'next', label: 'Next ›' },
-              ]}
-              value={navValue}
-              onChange={onMonthNav}
-              size="large"
-            />
+          <View style={{ marginBottom: space.sm }}>
+            <ConnectedButtonGroup options={VIEW_MODE_OPTIONS} value={viewMode} onChange={setViewMode} size="compact" fullWidth />
           </View>
+
+          {viewMode === 'month' ? (
+            <View style={{ marginBottom: space.md }}>
+              <ConnectedButtonGroup
+                options={[
+                  { id: 'prev', label: '‹ Prev' },
+                  { id: 'current', label: isCurrentMonth ? 'This month' : 'Today' },
+                  { id: 'next', label: 'Next ›' },
+                ]}
+                value={navValue}
+                onChange={onMonthNav}
+                size="large"
+              />
+            </View>
+          ) : null}
 
           <View style={styles.filterRow}>
             {FILTER_OPTIONS.map((opt) => {
@@ -247,102 +317,188 @@ export default function TrainingCalendarScreen() {
         </M3Enter>
 
         <M3Enter index={2}>
-          <Card style={styles.calCard}>
-            <View style={styles.weekHeader}>
-              {DAY_HEADERS.map((d, i) => (
-                <Text key={i} style={styles.weekHeaderText}>
-                  {d}
-                </Text>
-              ))}
-            </View>
+          {viewMode === 'month' ? (
+            <Card style={styles.calCard}>
+              <View style={styles.weekHeader}>
+                {DAY_HEADERS.map((d, i) => (
+                  <Text key={i} style={styles.weekHeaderText}>
+                    {d}
+                  </Text>
+                ))}
+              </View>
 
-            <M3Enter key={`${cursor.year}-${cursor.month}-${sportFilter}`} index={0} direction={monthDir} style={styles.grid}>
-              {rows.map((week, wIdx) => (
-                <View key={wIdx} style={styles.weekRow}>
-                  {week.map((cell) => {
-                    const isSelected = selectedCell?.date === cell.date;
-                    const sportColor = cell.primarySport ? SPORT_META[cell.primarySport].color() : null;
-                    const isGap = cell.inMonth && cell.status === 'gap';
-                    const isRest = cell.inMonth && cell.status === 'rest_planned';
-                    const isSickTravel = cell.inMonth && cell.status === 'sick_travel';
+              <M3Enter key={`${cursor.year}-${cursor.month}-${sportFilter}`} index={0} direction={monthDir} style={styles.grid}>
+                {rows.map((week, wIdx) => (
+                  <View key={wIdx} style={styles.weekRow}>
+                    {week.map((cell) => {
+                      const isSelected = selectedCell?.date === cell.date;
+                      const sportColor = cell.primarySport ? SPORT_META[cell.primarySport].color() : null;
+                      const isGap = cell.inMonth && cell.status === 'gap';
+                      const isRest = cell.inMonth && cell.status === 'rest_planned';
+                      const isSickTravel = cell.inMonth && cell.status === 'sick_travel';
 
-                    const tileBg = !cell.inMonth
-                      ? 'transparent'
-                      : sportColor
-                        ? sportColor
-                        : isGap
-                          ? colors.surfaceLow
-                          : isSickTravel
-                            ? colors.tertiaryContainer
-                            : colors.surfaceHigh;
-
-                    const numColor = !cell.inMonth
-                      ? colors.outlineVariant
-                      : sportColor
-                        ? dark
-                          ? '#0B0E12'
-                          : '#FFFFFF'
-                        : isSickTravel
-                          ? colors.onTertiaryContainer
+                      const tileBg = !cell.inMonth
+                        ? 'transparent'
+                        : sportColor
+                          ? sportColor
                           : isGap
-                            ? colors.warning
-                            : colors.onSurfaceVariant;
+                            ? colors.surfaceLow
+                            : isSickTravel
+                              ? colors.tertiaryContainer
+                              : colors.surfaceHigh;
 
-                    return (
-                      <M3Pressable
-                        key={cell.date}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${cell.date}, ${cell.status}`}
-                        onPress={() => setSelectedDate(cell.date)}
-                        haptic="select"
-                        scaleTo={0.88}
-                        morphRadius={{ rest: 16, pressed: 10 }}
-                        style={[
-                          styles.dayCell,
-                          { backgroundColor: tileBg },
-                          isGap && styles.dayGap,
-                          isRest && styles.dayRest,
-                          cell.isToday && !isSelected && styles.dayToday,
-                          isSelected && styles.daySelected,
-                        ]}
-                      >
-                        <Text style={[styles.dayNum, { color: numColor }]}>{cell.dayNumber}</Text>
-                        <View style={styles.dotsRow}>
-                          {cell.inMonth && cell.sports.length > 1
-                            ? cell.sports.slice(1, 3).map((sp) => (
+                      const numColor = !cell.inMonth
+                        ? colors.outlineVariant
+                        : sportColor
+                          ? dark
+                            ? '#0B0E12'
+                            : '#FFFFFF'
+                          : isSickTravel
+                            ? colors.onTertiaryContainer
+                            : isGap
+                              ? colors.warning
+                              : colors.onSurfaceVariant;
+
+                      return (
+                        <M3Pressable
+                          key={cell.date}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${cell.date}, ${cell.status}`}
+                          onPress={() => setSelectedDate(cell.date)}
+                          haptic="select"
+                          scaleTo={0.88}
+                          morphRadius={{ rest: 16, pressed: 10 }}
+                          style={[
+                            styles.dayCell,
+                            { backgroundColor: tileBg },
+                            isGap && styles.dayGap,
+                            isRest && styles.dayRest,
+                            cell.isToday && !isSelected && styles.dayToday,
+                            isSelected && styles.daySelected,
+                          ]}
+                        >
+                          <Text style={[styles.dayNum, { color: numColor }]}>{cell.dayNumber}</Text>
+                          <View style={styles.dotsRow}>
+                            {cell.inMonth && cell.sports.length > 1
+                              ? cell.sports.slice(1, 3).map((sp) => (
+                                  <View
+                                    key={sp}
+                                    style={[
+                                      styles.multiDot,
+                                      { backgroundColor: dark ? '#0B0E12' : '#FFFFFF', borderColor: SPORT_META[sp].color() },
+                                    ]}
+                                  />
+                                ))
+                              : isGap
+                                ? <View style={[styles.stateDot, { backgroundColor: colors.warning }]} />
+                                : isRest
+                                  ? <View style={[styles.stateDot, { backgroundColor: colors.outline }]} />
+                                  : isSickTravel
+                                    ? <View style={[styles.stateDot, { backgroundColor: colors.tertiary }]} />
+                                    : null}
+                          </View>
+                        </M3Pressable>
+                      );
+                    })}
+                  </View>
+                ))}
+              </M3Enter>
+
+              <View style={styles.legendRow}>
+                <LegendItem color={colors.sportRun} label="Run" />
+                <LegendItem color={colors.sportCycling} label="Ride" />
+                <LegendItem color={colors.sportSwim} label="Swim" />
+                <LegendItem color={colors.success} label="Strength" />
+                <LegendItem color={colors.warning} label="Tennis" />
+                <LegendItem color={colors.warning} label="Gap" hollow />
+                <LegendItem color={colors.outline} label="Rest" hollow />
+              </View>
+            </Card>
+          ) : (
+            <Card style={styles.calCard}>
+              <View style={styles.heatmapBody}>
+                <View style={styles.heatmapDayCol}>
+                  <View style={styles.heatmapMonthSpacer} />
+                  {DAY_HEADERS.map((d, i) => (
+                    <Text key={i} style={styles.heatmapDayLabel}>
+                      {i === 0 || i === 2 || i === 4 || i === 6 ? d : ''}
+                    </Text>
+                  ))}
+                </View>
+
+                <ScrollView
+                  ref={heatmapScrollRef}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  onContentSizeChange={() => heatmapScrollRef.current?.scrollToEnd({ animated: false })}
+                >
+                  <View style={styles.heatmapColumns}>
+                    {heatmap.weeks.map((week) => (
+                      <View key={week.weekStart} style={styles.heatmapCol}>
+                        <Text style={styles.heatmapMonthLabel} numberOfLines={1}>
+                          {week.monthLabel ?? ''}
+                        </Text>
+                        {week.days.map((cell) => {
+                          const isSelected = selectedCell?.date === cell.date;
+                          const cellColor =
+                            cell.level > 0
+                              ? sportFilter === 'all' && cell.primarySport
+                                ? SPORT_META[cell.primarySport].color()
+                                : heatmapBaseColor
+                              : null;
+                          return (
+                            <M3Pressable
+                              key={cell.date}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${cell.date}, ${cell.totalMin} minutes`}
+                              onPress={() => setSelectedDate(cell.date)}
+                              haptic="select"
+                              scaleTo={0.84}
+                              style={[
+                                styles.heatCell,
+                                cell.isFuture && { opacity: 0.35 },
+                                cell.isToday && !isSelected && styles.heatToday,
+                                isSelected && styles.heatSelected,
+                              ]}
+                            >
+                              {cellColor ? (
                                 <View
-                                  key={sp}
                                   style={[
-                                    styles.multiDot,
-                                    { backgroundColor: dark ? '#0B0E12' : '#FFFFFF', borderColor: SPORT_META[sp].color() },
+                                    styles.heatFill,
+                                    { backgroundColor: cellColor, opacity: HEATMAP_OPACITY[cell.level] },
                                   ]}
                                 />
-                              ))
-                            : isGap
-                              ? <View style={[styles.stateDot, { backgroundColor: colors.warning }]} />
-                              : isRest
-                                ? <View style={[styles.stateDot, { backgroundColor: colors.outline }]} />
-                                : isSickTravel
-                                  ? <View style={[styles.stateDot, { backgroundColor: colors.tertiary }]} />
-                                  : null}
-                        </View>
-                      </M3Pressable>
-                    );
-                  })}
-                </View>
-              ))}
-            </M3Enter>
+                              ) : null}
+                            </M3Pressable>
+                          );
+                        })}
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
+              </View>
 
-            <View style={styles.legendRow}>
-              <LegendItem color={colors.sportRun} label="Run" />
-              <LegendItem color={colors.sportCycling} label="Ride" />
-              <LegendItem color={colors.sportSwim} label="Swim" />
-              <LegendItem color={colors.success} label="Strength" />
-              <LegendItem color={colors.warning} label="Tennis" />
-              <LegendItem color={colors.warning} label="Gap" hollow />
-              <LegendItem color={colors.outline} label="Rest" hollow />
-            </View>
-          </Card>
+              <View style={styles.heatmapFooter}>
+                <Text style={styles.legendLabel}>Tap any square to inspect</Text>
+                <View style={styles.intensityScale}>
+                  <Text style={styles.legendLabel}>Less</Text>
+                  {([0, 1, 2, 3, 4] as HeatmapLevel[]).map((lvl) => (
+                    <View key={lvl} style={styles.scaleBox}>
+                      {lvl > 0 ? (
+                        <View
+                          style={[
+                            styles.heatFill,
+                            { backgroundColor: heatmapBaseColor, opacity: HEATMAP_OPACITY[lvl] },
+                          ]}
+                        />
+                      ) : null}
+                    </View>
+                  ))}
+                  <Text style={styles.legendLabel}>More</Text>
+                </View>
+              </View>
+            </Card>
+          )}
         </M3Enter>
 
         {selectedCell ? (
@@ -584,4 +740,63 @@ const styles = themedStyles(() => ({
   mixLeft: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   mixLabel: { color: colors.onSurface, fontSize: font.body, ...typeface('heading') },
   mixMeta: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyMedium'), fontVariant: ['tabular-nums'] },
+  heatmapBody: { flexDirection: 'row', gap: 8 },
+  heatmapDayCol: { gap: 4, alignItems: 'center', width: 14 },
+  heatmapMonthSpacer: { height: 16 },
+  heatmapDayLabel: {
+    height: 18,
+    lineHeight: 18,
+    color: colors.onSurfaceVariant,
+    fontSize: 10,
+    ...typeface('label'),
+  },
+  heatmapColumns: { flexDirection: 'row', gap: 4, paddingRight: space.xs },
+  heatmapCol: { gap: 4, alignItems: 'center' },
+  heatmapMonthLabel: {
+    height: 16,
+    lineHeight: 16,
+    color: colors.onSurfaceVariant,
+    fontSize: 10,
+    ...typeface('label'),
+    minWidth: 18,
+    textAlign: 'center',
+  },
+  heatCell: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    backgroundColor: colors.surfaceHigh,
+    overflow: 'hidden',
+  },
+  heatFill: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 4,
+  },
+  heatToday: {
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+  },
+  heatSelected: {
+    borderWidth: 2,
+    borderColor: colors.onSurface,
+  },
+  heatmapFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+    marginTop: space.sm,
+    paddingTop: space.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  intensityScale: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  scaleBox: {
+    width: 12,
+    height: 12,
+    borderRadius: 3,
+    backgroundColor: colors.surfaceHigh,
+    overflow: 'hidden',
+  },
 }));

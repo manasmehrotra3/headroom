@@ -331,6 +331,10 @@ export function deleteFoodLog(id: number): void {
   db.delete(foodLogs).where(eq(foodLogs.id, id)).run();
 }
 
+export function restoreFoodLog(row: Omit<FoodLogRow, 'id'>): void {
+  db.insert(foodLogs).values(row).run();
+}
+
 export function logsOn(date: DateKey): FoodLogRow[] {
   return db.select().from(foodLogs).where(eq(foodLogs.date, date)).orderBy(asc(foodLogs.loggedAt)).all();
 }

@@ -14,7 +14,7 @@ import { Body, Button, Card, Chips, Field, Screen, SectionLabel, Stepper, Title 
 import { DurationField } from '@/ui/fields';
 import { formatShortDate } from '@/ui/format';
 import { M3Enter, M3Expand } from '@/ui/motion';
-import { colors, font, space, themedStyles } from '@/ui/theme';
+import { colors, font, space, themedStyles, typeface } from '@/ui/theme';
 
 const TYPE_OPTIONS = RACE_TYPE_IDS.map((id) => ({ id, label: RACE_TYPES[id].label }));
 const PRIORITY = [
@@ -169,6 +169,6 @@ export default function RacesScreen() {
 }
 
 const styles = themedStyles(() => ({
-  name: { color: colors.text, fontSize: font.large, fontWeight: '600', flexShrink: 1 },
-  badge: { color: colors.accent, fontSize: font.body, fontWeight: '700' },
+  name: { color: colors.text, fontSize: font.large, ...typeface('heading'), flexShrink: 1 },
+  badge: { color: colors.accent, fontSize: font.body, ...typeface('label') },
 }));

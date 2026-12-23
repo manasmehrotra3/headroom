@@ -457,7 +457,7 @@ function ConnectedSegment({
         <Text
           style={[
             isLarge ? styles.connectedTextLarge : styles.connectedTextCompact,
-            selected ? { color: colors.onPrimary, fontWeight: '700' } : { color: colors.onSurfaceVariant },
+            selected ? { color: colors.onPrimary, ...typeface('bodyBold') } : { color: colors.onSurfaceVariant },
           ]}
           numberOfLines={1}
         >
@@ -689,7 +689,7 @@ const styles = themedStyles(() => ({
   },
   splitChevron: {
     fontSize: 18,
-    fontWeight: '700',
+    ...typeface('bodyBold'),
   },
   segList: {
     gap: 3,

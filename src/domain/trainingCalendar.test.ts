@@ -1,6 +1,8 @@
 import {
+  buildHeatmapGrid,
   buildMonthGrid,
   computeStreaks,
+  durationToHeatmapLevel,
   monthConsistency,
   monthGridBounds,
   shiftMonth,
@@ -82,5 +84,51 @@ describe('computeStreaks', () => {
     expect(streaks.currentWeekStreak).toBe(2); // Weeks of Dec 7 & Dec 14
     expect(streaks.longestWeekStreak).toBe(2);
     expect(streaks.currentNoGapStreak).toBe(9); // Dec 14..22 uninterrupted with Dec 16 & 18 rest
+  });
+});
+
+describe('buildHeatmapGrid', () => {
+  it('builds a multi-week grid with duration intensity levels, month labels, and sport filtering', () => {
+    expect(durationToHeatmapLevel(0)).toBe(0);
+    expect(durationToHeatmapLevel(20)).toBe(1);
+    expect(durationToHeatmapLevel(45)).toBe(2);
+    expect(durationToHeatmapLevel(75)).toBe(3);
+    expect(durationToHeatmapLevel(110)).toBe(4);
+
+    const heatmap = buildHeatmapGrid({
+      today: '2026-12-22',
+      weekCount: 8,
+      activities: [
+        { id: 1, date: '2026-12-21', type: 'run', title: 'Easy run', durationSec: 2700, distanceM: 7000, avgHr: 145, rpe: 5 },
+        { id: 2, date: '2026-12-22', type: 'cycling', title: 'Long ride', durationSec: 6000, distanceM: 42000, avgHr: 148, rpe: 7 },
+        { id: 3, date: '2026-11-30', type: 'strength', title: 'Upper', durationSec: 1200, distanceM: null, avgHr: null, rpe: 6 },
+      ],
+      planned: [{ id: 10, date: '2026-12-20', sessionType: 'rest', status: 'planned' }],
+    });
+
+    expect(heatmap.weeks).toHaveLength(8);
+    expect(heatmap.activeDays).toBe(3);
+    expect(heatmap.activeWeeks).toBe(2);
+    expect(heatmap.totalSessions).toBe(3);
+    expect(heatmap.weeks.some((w) => w.monthLabel === 'Dec')).toBe(true);
+
+    const allDays = heatmap.weeks.flatMap((w) => w.days);
+    expect(allDays.find((d) => d.date === '2026-12-21')?.level).toBe(2);
+    expect(allDays.find((d) => d.date === '2026-12-22')?.level).toBe(4);
+    expect(allDays.find((d) => d.date === '2026-11-30')?.level).toBe(1);
+    expect(allDays.find((d) => d.date === '2026-12-20')?.status).toBe('rest_planned');
+    expect(allDays.find((d) => d.date === '2026-12-25')?.isFuture).toBe(true);
+
+    const runOnly = buildHeatmapGrid({
+      today: '2026-12-22',
+      weekCount: 8,
+      activities: [
+        { id: 1, date: '2026-12-21', type: 'run', title: 'Easy run', durationSec: 2700, distanceM: 7000, avgHr: 145, rpe: 5 },
+        { id: 2, date: '2026-12-22', type: 'cycling', title: 'Long ride', durationSec: 6000, distanceM: 42000, avgHr: 148, rpe: 7 },
+      ],
+      planned: [],
+      sportFilter: 'run',
+    });
+    expect(runOnly.activeDays).toBe(1);
   });
 });

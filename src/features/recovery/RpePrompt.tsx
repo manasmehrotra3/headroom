@@ -10,7 +10,7 @@ import { SectionHeader } from '@/ui/cards';
 import { Body, Card, Chips } from '@/ui/components';
 import { formatShortDate } from '@/ui/format';
 import { M3_LAYOUT, M3Expand, hapticSuccess } from '@/ui/motion';
-import { colors, font } from '@/ui/theme';
+import { colors, font, typeface } from '@/ui/theme';
 
 const RPE_OPTIONS = [3, 4, 5, 6, 7, 8, 9].map((n) => ({ id: String(n), label: String(n) }));
 
@@ -35,7 +35,7 @@ export function RpePrompt() {
       {pending.map((a) => (
         <M3Expand key={a.id}>
           <Card>
-            <Text style={{ color: colors.text, fontSize: font.body, fontWeight: '600' }}>
+            <Text style={{ color: colors.text, fontSize: font.body, ...typeface('bodyMedium') }}>
               {a.title} · {formatShortDate(a.date)} · {formatDuration(a.durationSec)}
             </Text>
             <Body dim>

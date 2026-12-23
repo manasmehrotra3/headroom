@@ -19,7 +19,8 @@ import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/u
 import { ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
 import { formatMonthDay } from '@/ui/format';
 import { M3Enter, M3Expand, M3Pressable, M3Sheet } from '@/ui/motion';
-import { colors, font, radius, space, TAP_MIN, themedStyles } from '@/ui/theme';
+import { showSnackbar } from '@/ui/Snackbar';
+import { colors, font, radius, space, TAP_MIN, themedStyles, typeface } from '@/ui/theme';
 
 export default function TrainTab() {
   const today = todayKey();
@@ -61,14 +62,20 @@ export default function TrainTab() {
 
   const act = (status: 'sick' | 'travel' | 'skipped') => {
     if (!actionsFor) return;
+    const dayLabel = WEEKDAY_LABELS[weekdayOf(actionsFor.date)];
     markSessionDay(actionsFor.date, status);
     setActionsFor(null);
+    const label = status === 'skipped' ? 'skipped' : status === 'sick' ? 'sick day' : 'travel day';
+    showSnackbar({ message: `Marked ${dayLabel} as ${label}.` });
   };
   const move = (toDate: DateKey) => {
     if (!actionsFor) return;
+    const fromLabel = WEEKDAY_LABELS[weekdayOf(actionsFor.date)];
+    const toLabel = WEEKDAY_LABELS[weekdayOf(toDate)];
     moveSessionTo(actionsFor.date, toDate);
     setActionsFor(null);
     setMoving(false);
+    showSnackbar({ message: `Swapped ${fromLabel} with ${toLabel}.`, tone: 'accent' });
   };
 
   const thisWeek = startOfWeek(today);
@@ -229,19 +236,19 @@ export default function TrainTab() {
       </M3Sheet>
 
       <View style={{ height: space.sm }} />
-      <Text style={{ color: colors.onSurfaceVariant, fontSize: font.small }}>Changes this week: {changeRows.length}</Text>
+      <Text style={{ color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body') }}>Changes this week: {changeRows.length}</Text>
     </Screen>
   );
 }
 
 const styles = themedStyles(() => ({
   raceTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  raceTitle: { color: colors.onTertiaryContainer, fontSize: font.body + 1, fontWeight: '800', flexShrink: 1 },
+  raceTitle: { color: colors.onTertiaryContainer, fontSize: font.body + 1, ...typeface('title'), flexShrink: 1 },
   racePill: { backgroundColor: colors.scrimSoft, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
-  racePillText: { color: colors.onTertiaryContainer, fontSize: font.caption + 1, fontWeight: '700' },
-  raceMeta: { color: colors.onTertiaryContainer, opacity: 0.86, fontSize: font.small, lineHeight: 19 },
-  resumeTitle: { color: colors.onPrimaryContainer, fontSize: font.body + 1, fontWeight: '700' },
-  sheetTitle: { color: colors.onSurface, fontSize: font.large, fontWeight: '800', textTransform: 'capitalize' },
+  racePillText: { color: colors.onTertiaryContainer, fontSize: font.caption + 1, ...typeface('label') },
+  raceMeta: { color: colors.onTertiaryContainer, opacity: 0.86, fontSize: font.small, ...typeface('body'), lineHeight: 19 },
+  resumeTitle: { color: colors.onPrimaryContainer, fontSize: font.body + 1, ...typeface('heading') },
+  sheetTitle: { color: colors.onSurface, fontSize: font.large, ...typeface('title'), textTransform: 'capitalize' },
   segStack: { gap: 3 },
   option: {
     minHeight: TAP_MIN,
@@ -249,5 +256,5 @@ const styles = themedStyles(() => ({
     paddingHorizontal: space.lg,
     backgroundColor: colors.surface,
   },
-  optionText: { color: colors.onSurface, fontSize: font.body, fontWeight: '600' },
+  optionText: { color: colors.onSurface, fontSize: font.body, ...typeface('bodyMedium') },
 }));

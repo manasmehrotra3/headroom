@@ -211,7 +211,7 @@ export default function TodayTab() {
       {garminProblem ? (
         <M3Enter index={0}>
           <Card style={{ backgroundColor: colors.warningContainer }}>
-            <Text style={{ color: colors.onWarningContainer, fontSize: font.body, fontWeight: '600' }}>{garminProblem}</Text>
+            <Text style={{ color: colors.onWarningContainer, fontSize: font.body, ...typeface('bodyMedium') }}>{garminProblem}</Text>
             <Button variant="secondary" label="Open Garmin settings" onPress={() => router.push('/edit/health')} />
           </Card>
         </M3Enter>
@@ -219,7 +219,7 @@ export default function TodayTab() {
       {backupProblem ? (
         <M3Enter index={0}>
           <Card style={{ backgroundColor: colors.warningContainer }}>
-            <Text style={{ color: colors.onWarningContainer, fontSize: font.body, fontWeight: '600' }}>The last automatic backup failed.</Text>
+            <Text style={{ color: colors.onWarningContainer, fontSize: font.body, ...typeface('bodyMedium') }}>The last automatic backup failed.</Text>
             <Button variant="secondary" label="Open backup settings" onPress={() => router.push('/edit/backup')} />
           </Card>
         </M3Enter>
@@ -389,15 +389,15 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkinTitle: { color: colors.onPrimaryContainer, fontSize: font.body + 1, fontWeight: '800' },
-  checkinSub: { color: colors.onPrimaryContainer, opacity: 0.82, fontSize: font.small - 1, marginTop: 1 },
+  checkinTitle: { color: colors.onPrimaryContainer, fontSize: font.body + 1, ...typeface('title') },
+  checkinSub: { color: colors.onPrimaryContainer, opacity: 0.82, fontSize: font.small - 1, ...typeface('body'), marginTop: 1 },
   checkinPill: {
     backgroundColor: colors.scrimSoft,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.pill,
   },
-  checkinPillText: { color: colors.onPrimaryContainer, fontSize: font.small, fontWeight: '700' },
+  checkinPillText: { color: colors.onPrimaryContainer, fontSize: font.small, ...typeface('bodyBold') },
   raceBanner: {
     backgroundColor: colors.tertiaryContainer,
     borderRadius: radius.xl,
@@ -405,6 +405,6 @@ const styles = themedStyles(() => ({
     marginBottom: space.md,
     gap: 4,
   },
-  raceTitle: { color: colors.onTertiaryContainer, fontSize: font.body + 1, fontWeight: '800' },
-  raceSub: { color: colors.onTertiaryContainer, opacity: 0.84, fontSize: font.small },
+  raceTitle: { color: colors.onTertiaryContainer, fontSize: font.body + 1, ...typeface('title') },
+  raceSub: { color: colors.onTertiaryContainer, opacity: 0.84, fontSize: font.small, ...typeface('body') },
 }));

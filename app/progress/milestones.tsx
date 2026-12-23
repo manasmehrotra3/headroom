@@ -10,7 +10,7 @@ import { ListGroup } from '@/ui/cards';
 import { Body, Card, Screen, SectionLabel } from '@/ui/components';
 import { AnimatedLinearBar } from '@/ui/expressive';
 import { M3Enter } from '@/ui/motion';
-import { colors, font, space, themedStyles } from '@/ui/theme';
+import { colors, font, space, themedStyles, typeface } from '@/ui/theme';
 
 /** Every record and mark reached, and the ones coming up. */
 export default function MilestonesScreen() {
@@ -83,6 +83,6 @@ function NextUp({ mark }: { mark: NextMark }) {
 
 const styles = themedStyles(() => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  title: { flex: 1, color: colors.onSurface, fontSize: font.body, fontWeight: '700' },
-  remaining: { color: colors.onSurfaceVariant, fontSize: font.small, fontVariant: ['tabular-nums'] },
+  title: { flex: 1, color: colors.onSurface, fontSize: font.body, ...typeface('heading') },
+  remaining: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), fontVariant: ['tabular-nums'] },
 }));

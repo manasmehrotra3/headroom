@@ -11,7 +11,7 @@ import { Body, Button, Card, Screen, SectionLabel, Title } from '@/ui/components
 import { ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
 import { formatShortDate } from '@/ui/format';
 import { M3Enter, M3Pressable, M3Sheet, hapticSuccess } from '@/ui/motion';
-import { colors, font, radius, space, TAP_MIN, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, TAP_MIN, themedStyles, typeface } from '@/ui/theme';
 
 /** The rotating 7-day Indian vegetarian meal plan: zero repeats per week, protein-base variety. */
 export default function MealPlanScreen() {
@@ -177,10 +177,10 @@ export default function MealPlanScreen() {
 }
 
 const styles = themedStyles(() => ({
-  slotLabel: { color: colors.primary, fontSize: font.caption, fontWeight: '700', letterSpacing: 0.8 },
-  mealName: { color: colors.onSurface, fontSize: font.body + 1, fontWeight: '700' },
-  leftover: { color: colors.tertiary, fontSize: font.small, fontWeight: '600' },
-  mealMeta: { color: colors.onSurfaceVariant, fontSize: font.small, fontVariant: ['tabular-nums'] },
+  slotLabel: { color: colors.primary, fontSize: font.caption, ...typeface('label'), letterSpacing: 0.8 },
+  mealName: { color: colors.onSurface, fontSize: font.body + 1, ...typeface('heading') },
+  leftover: { color: colors.tertiary, fontSize: font.small, ...typeface('bodyMedium') },
+  mealMeta: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), fontVariant: ['tabular-nums'] },
   pill: {
     minHeight: 40,
     paddingHorizontal: space.lg,
@@ -190,9 +190,9 @@ const styles = themedStyles(() => ({
   },
   pillPrimary: { backgroundColor: colors.primary },
   pillTertiary: { backgroundColor: colors.tertiaryContainer },
-  pillText: { color: colors.onSecondaryContainer, fontSize: font.small, fontWeight: '700' },
-  sheetTitle: { color: colors.onSurface, fontSize: font.large, fontWeight: '800' },
+  pillText: { color: colors.onSecondaryContainer, fontSize: font.small, ...typeface('bodyBold') },
+  sheetTitle: { color: colors.onSurface, fontSize: font.large, ...typeface('title') },
   option: { minHeight: TAP_MIN, justifyContent: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: colors.surface },
-  optionName: { color: colors.onSurface, fontSize: font.body, fontWeight: '700' },
-  optionMeta: { color: colors.onSurfaceVariant, fontSize: font.small, marginTop: 2 },
+  optionName: { color: colors.onSurface, fontSize: font.body, ...typeface('heading') },
+  optionMeta: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), marginTop: 2 },
 }));

@@ -29,6 +29,8 @@ import { hasUsdaKey, searchOpenFoodFactsIndia, searchUsda, type LookupResult } f
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
 import { M3Enter, M3Pressable, hapticSuccess } from '@/ui/motion';
+import { SkeletonRowGroup } from '@/ui/Skeleton';
+import { showSnackbar } from '@/ui/Snackbar';
 import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const TABS = [
@@ -121,7 +123,7 @@ export default function FoodSearch() {
               color: colors.onSurface,
               paddingHorizontal: space.lg,
               fontSize: font.body,
-              fontWeight: '600',
+              ...typeface('bodyMedium'),
               marginBottom: space.md,
             }}
           />
@@ -195,6 +197,7 @@ export default function FoodSearch() {
                           e.stopPropagation();
                           hapticSuccess();
                           logMealCombo({ comboId: combo.id, date, slot });
+                          showSnackbar({ message: `Logged ${combo.name}.`, tone: 'accent' });
                           router.back();
                         }}
                         haptic="medium"
@@ -238,7 +241,10 @@ export default function FoodSearch() {
 
             {onlineSource !== 'none' ? (
               activeQuery.isLoading ? (
-                <Body dim>Searching {onlineSource === 'off' ? 'Open Food Facts India' : 'USDA'}…</Body>
+                <View style={{ gap: space.xs }}>
+                  <Body dim>Searching {onlineSource === 'off' ? 'Open Food Facts India' : 'USDA'}…</Body>
+                  <SkeletonRowGroup count={4} />
+                </View>
               ) : activeQuery.error ? (
                 <Body dim>{(activeQuery.error as Error).message}</Body>
               ) : (activeQuery.data ?? []).length === 0 ? (

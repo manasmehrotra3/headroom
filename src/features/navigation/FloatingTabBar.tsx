@@ -15,7 +15,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { FoodIcon, PlusIcon, ProgressIcon, TodayIcon, TrainIcon } from '@/ui/icons';
 import { EXPRESSIVE_FAST_SPRING, EXPRESSIVE_SPRING, M3_EASING_EMPHASIZED, M3Pressable } from '@/ui/motion';
-import { colors, elevation, radius, space, themedStyles } from '@/ui/theme';
+import { colors, elevation, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 import { QuickAddSheet } from './QuickAddSheet';
 
@@ -262,11 +262,11 @@ const styles = themedStyles(() => ({
     color: colors.onSurfaceVariant,
     fontSize: 11,
     marginTop: 2,
-    fontWeight: '600',
+    ...typeface('bodyMedium'),
   },
   labelActive: {
     color: colors.onPrimaryContainer,
-    fontWeight: '700',
+    ...typeface('label'),
   },
   fab: {
     width: 62,

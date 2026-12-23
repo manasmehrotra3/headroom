@@ -20,7 +20,7 @@ import { ScallopBadge } from '@/ui/expressive';
 import { formatHoursMinutes, formatMonthDay } from '@/ui/format';
 import { M3Enter, M3Expand, M3Pressable } from '@/ui/motion';
 import { ScrubChart, Sparkline } from '@/ui/progressCharts';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 /** How everything is moving over one range: training, body and food. Each tile opens its own screen. */
 export default function ProgressTab() {
@@ -257,14 +257,14 @@ function Nutrient({ label, unit, nutrient, color }: { label: string; unit: strin
 
 const styles = themedStyles(() => ({
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  bannerTitle: { color: colors.onPrimaryContainer, fontSize: font.title - 2, fontWeight: '800', letterSpacing: -0.3 },
-  bannerDetail: { color: colors.onPrimaryContainer, fontSize: font.small, lineHeight: 19, marginTop: 2 },
+  bannerTitle: { color: colors.onPrimaryContainer, fontSize: font.title - 2, ...typeface('title'), letterSpacing: -0.3 },
+  bannerDetail: { color: colors.onPrimaryContainer, fontSize: font.small, ...typeface('body'), lineHeight: 19, marginTop: 2 },
   tiles: { gap: space.md, marginBottom: space.md },
   tileRow: { flexDirection: 'row', gap: space.md },
   food: { backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, gap: space.lg, marginBottom: space.sm },
   nutrientHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  nutrientLabel: { color: colors.onSurfaceVariant, fontSize: font.small + 1, fontWeight: '600' },
-  nutrientValue: { color: colors.onSurface, fontSize: font.large, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  nutrientUnit: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '500' },
-  footnote: { color: colors.onSurfaceVariant, fontSize: font.small - 1, lineHeight: 17, paddingHorizontal: space.xs },
+  nutrientLabel: { color: colors.onSurfaceVariant, fontSize: font.small + 1, ...typeface('bodyMedium') },
+  nutrientValue: { color: colors.onSurface, fontSize: font.large, ...typeface('metric'), fontVariant: ['tabular-nums'] },
+  nutrientUnit: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body') },
+  footnote: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body'), lineHeight: 17, paddingHorizontal: space.xs },
 }));

@@ -7,7 +7,7 @@ import { Text, View } from 'react-native';
 import { Chip } from '@/ui/cards';
 import { WavyLinearProgress } from '@/ui/expressive';
 import { M3Pressable } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 export function StepsCard({
   steps,
@@ -71,8 +71,8 @@ const styles = themedStyles(() => ({
   },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
   valueRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm, marginTop: 2 },
-  label: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, fontWeight: '700', letterSpacing: 0.9 },
-  goal: { color: colors.onSurfaceVariant, fontSize: font.small - 1, fontVariant: ['tabular-nums'], flexShrink: 1, textAlign: 'right' },
-  value: { color: colors.onSurface, fontSize: 34, fontWeight: '800', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  label: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, ...typeface('label'), letterSpacing: 0.9 },
+  goal: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body'), fontVariant: ['tabular-nums'], flexShrink: 1, textAlign: 'right' },
+  value: { color: colors.onSurface, fontSize: 34, ...typeface('metric'), letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
   waveWrap: { marginTop: space.xs },
 }));

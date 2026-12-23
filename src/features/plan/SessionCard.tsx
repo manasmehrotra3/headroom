@@ -15,7 +15,7 @@ import { Chip } from '@/ui/cards';
 import { SplitButton } from '@/ui/expressive';
 import { formatShortDate } from '@/ui/format';
 import { M3_LAYOUT, M3Pressable } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const STATUS_LABEL: Record<PlannedSession['status'], string> = {
   planned: '',
@@ -160,12 +160,12 @@ const styles = themedStyles(() => ({
     borderColor: colors.primaryContainer,
   },
   body: { gap: 5 },
-  more: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, fontWeight: '600', marginTop: 2 },
+  more: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, ...typeface('bodyMedium'), marginTop: 2 },
   inactive: { opacity: 0.68 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
-  day: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, fontWeight: '700', letterSpacing: 0.8 },
-  title: { color: colors.onSurface, fontSize: font.large + 2, fontWeight: '800', letterSpacing: -0.2 },
-  meta: { color: colors.onSurfaceVariant, fontSize: font.small, lineHeight: 19 },
+  day: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, ...typeface('label'), letterSpacing: 0.8 },
+  title: { color: colors.onSurface, fontSize: font.large + 2, ...typeface('title'), letterSpacing: -0.2 },
+  meta: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), lineHeight: 19 },
   reasonPill: {
     alignSelf: 'flex-start',
     backgroundColor: colors.tertiaryContainer,
@@ -174,7 +174,7 @@ const styles = themedStyles(() => ({
     paddingVertical: 5,
     marginTop: 4,
   },
-  reason: { color: colors.onTertiaryContainer, fontSize: font.small - 1, fontWeight: '600' },
+  reason: { color: colors.onTertiaryContainer, fontSize: font.small - 1, ...typeface('bodyMedium') },
   actions: { marginTop: space.sm, gap: space.sm },
   tonalPill: {
     minHeight: 46,
@@ -184,5 +184,5 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tonalPillText: { color: colors.onSecondaryContainer, fontSize: font.body, fontWeight: '700' },
+  tonalPillText: { color: colors.onSecondaryContainer, fontSize: font.body, ...typeface('bodyBold') },
 }));

@@ -7,7 +7,7 @@ import { useActiveWorkout } from '@/stores/activeWorkout';
 import { cancelRestNotification } from '@/sync/notifications';
 import { WavyLinearProgress } from '@/ui/expressive';
 import { M3_LAYOUT, M3PopValue, M3Pressable } from '@/ui/motion';
-import { colors, font, radius, space, TAP_MIN, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, TAP_MIN, themedStyles, typeface } from '@/ui/theme';
 
 /**
  * Full-width M3 Expressive countdown shown after a set is logged.
@@ -92,12 +92,12 @@ const styles = themedStyles(() => ({
     gap: space.xs,
   },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
-  label: { color: colors.onTertiaryContainer, opacity: 0.85, fontSize: font.caption + 1, fontWeight: '700', letterSpacing: 0.8, flex: 1 },
-  total: { color: colors.onTertiaryContainer, opacity: 0.72, fontSize: font.caption + 1, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  label: { color: colors.onTertiaryContainer, opacity: 0.85, fontSize: font.caption + 1, ...typeface('label'), letterSpacing: 0.8, flex: 1 },
+  total: { color: colors.onTertiaryContainer, opacity: 0.72, fontSize: font.caption + 1, ...typeface('bodyMedium'), fontVariant: ['tabular-nums'] },
   time: {
     color: colors.onTertiaryContainer,
     fontSize: 54,
-    fontWeight: '800',
+    ...typeface('metric'),
     textAlign: 'center',
     letterSpacing: -1,
     fontVariant: ['tabular-nums'],
@@ -113,7 +113,7 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     backgroundColor: colors.scrimSoft,
   },
-  tonalButtonText: { color: colors.onTertiaryContainer, fontSize: font.body + 1, fontWeight: '700' },
+  tonalButtonText: { color: colors.onTertiaryContainer, fontSize: font.body + 1, ...typeface('bodyBold') },
   primaryButton: {
     flex: 1,
     minHeight: TAP_MIN - 4,
@@ -122,5 +122,5 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     backgroundColor: colors.primary,
   },
-  primaryButtonText: { color: colors.onPrimary, fontSize: font.body + 1, fontWeight: '800' },
+  primaryButtonText: { color: colors.onPrimary, fontSize: font.body + 1, ...typeface('bodyBold') },
 }));

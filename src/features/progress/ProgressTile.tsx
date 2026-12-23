@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 
 import type { ProgressStatus } from '@/domain/progress';
 import { M3Pressable } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 import { statusColor } from './format';
 
@@ -45,9 +45,9 @@ export function ProgressTile({
 
 const styles = themedStyles(() => ({
   tile: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.xl, padding: space.lg, gap: 2 },
-  label: { color: colors.onSurfaceVariant, fontSize: font.small + 1, fontWeight: '600' },
-  value: { color: colors.onSurface, fontSize: font.title + 2, fontWeight: '800', letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
-  unit: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '500', letterSpacing: 0 },
+  label: { color: colors.onSurfaceVariant, fontSize: font.small + 1, ...typeface('bodyMedium') },
+  value: { color: colors.onSurface, fontSize: font.title + 2, ...typeface('metric'), letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
+  unit: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), letterSpacing: 0 },
   spark: { marginVertical: space.sm },
-  change: { fontSize: font.small, fontWeight: '700' },
+  change: { fontSize: font.small, ...typeface('bodyBold') },
 }));

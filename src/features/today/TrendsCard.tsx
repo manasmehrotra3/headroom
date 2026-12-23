@@ -13,7 +13,7 @@ import { PagerDots, SegmentedControl } from '@/ui/cards';
 import { AreaTrendChart } from '@/ui/charts';
 import { formatCompact, formatMonth, formatMonthDay } from '@/ui/format';
 import { EXPRESSIVE_SPRING } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 export function TrendsCard({
   today,
@@ -112,8 +112,8 @@ const styles = themedStyles(() => ({
     marginBottom: space.md,
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, marginBottom: space.md },
-  title: { color: colors.onSurface, fontSize: font.large + 1, fontWeight: '800' },
-  pageTitle: { color: colors.onSurface, fontSize: font.body, fontWeight: '700', marginBottom: space.xs },
-  pageCaption: { color: colors.onSurfaceVariant, fontSize: font.small, fontWeight: '400' },
+  title: { color: colors.onSurface, fontSize: font.large + 1, ...typeface('title') },
+  pageTitle: { color: colors.onSurface, fontSize: font.body, ...typeface('heading'), marginBottom: space.xs },
+  pageCaption: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body') },
   pager: { alignItems: 'center', marginTop: space.sm },
 }));

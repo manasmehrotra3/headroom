@@ -14,7 +14,7 @@ import { LOG_SLOTS, LOG_SLOT_LABELS } from '@/domain/nutrition/types';
 import { Body, Card, Screen, SectionLabel } from '@/ui/components';
 import { formatShortDate } from '@/ui/format';
 import { M3Enter, M3Pressable } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 /** How far back the list goes. */
 const HISTORY_DAYS = 90;
@@ -158,23 +158,23 @@ function MacroChip({ text }: { text: string }) {
 }
 
 const styles = themedStyles(() => ({
-  summaryLabel: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, fontWeight: '700', letterSpacing: 1 },
+  summaryLabel: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, ...typeface('label'), letterSpacing: 1 },
   summaryRow: { flexDirection: 'row', gap: space.md },
-  statValue: { color: colors.onSurface, fontSize: font.title + 4, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  statUnit: { color: colors.onSurfaceVariant, fontSize: font.small },
+  statValue: { color: colors.onSurface, fontSize: font.title + 4, ...typeface('metric'), fontVariant: ['tabular-nums'] },
+  statUnit: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body') },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  dayTitle: { color: colors.onSurface, fontSize: font.body + 1, fontWeight: '700' },
+  dayTitle: { color: colors.onSurface, fontSize: font.body + 1, ...typeface('heading') },
   chevron: { color: colors.onSurfaceVariant, fontSize: font.body },
   meterRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  meterLabel: { color: colors.onSurfaceVariant, fontSize: font.small },
-  meterValue: { color: colors.onSurface, fontSize: font.small, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  meterLabel: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body') },
+  meterValue: { color: colors.onSurface, fontSize: font.small, ...typeface('bodyMedium'), fontVariant: ['tabular-nums'] },
   track: { height: 6, borderRadius: radius.pill, backgroundColor: colors.surfaceHighest, overflow: 'hidden' },
   fill: { height: 6, borderRadius: radius.pill },
   chipsRow: { flexDirection: 'row', gap: space.sm },
   chip: { flex: 1, backgroundColor: colors.surfaceHigh, borderRadius: radius.pill, paddingVertical: 6, paddingHorizontal: 8, alignItems: 'center' },
-  chipText: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  slotLabel: { color: colors.primary, fontSize: font.caption + 1, fontWeight: '700', letterSpacing: 1, marginTop: space.xs },
+  chipText: { color: colors.onSurfaceVariant, fontSize: font.caption + 1, ...typeface('label'), fontVariant: ['tabular-nums'] },
+  slotLabel: { color: colors.primary, fontSize: font.caption + 1, ...typeface('label'), letterSpacing: 1, marginTop: space.xs },
   entry: { backgroundColor: colors.surfaceLow, borderRadius: radius.md, paddingVertical: space.sm, paddingHorizontal: space.md },
-  entryName: { color: colors.onSurface, fontSize: font.body, fontWeight: '600' },
-  entryMeta: { color: colors.onSurfaceVariant, fontSize: font.small - 1, marginTop: 2 },
+  entryName: { color: colors.onSurface, fontSize: font.body, ...typeface('bodyMedium') },
+  entryMeta: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body'), marginTop: 2 },
 }));

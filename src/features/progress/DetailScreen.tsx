@@ -8,7 +8,7 @@ import { isProgressRange, PROGRESS_RANGES, type ProgressRange } from '@/domain/p
 import { SegmentedControl } from '@/ui/cards';
 import { Card, Screen } from '@/ui/components';
 import { M3Enter } from '@/ui/motion';
-import { colors, font, space, themedStyles } from '@/ui/theme';
+import { colors, font, space, themedStyles, typeface } from '@/ui/theme';
 
 import { useProgress } from './useProgress';
 
@@ -49,8 +49,8 @@ export function FactCard({ title, facts }: { title: string; facts: readonly (rea
 }
 
 const styles = themedStyles(() => ({
-  title: { color: colors.onSurface, fontSize: font.body + 1, fontWeight: '800' },
+  title: { color: colors.onSurface, fontSize: font.body + 1, ...typeface('title') },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingVertical: 4 },
-  label: { color: colors.onSurfaceVariant, fontSize: font.body, flexShrink: 1 },
-  value: { color: colors.onSurface, fontSize: font.body, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  label: { color: colors.onSurfaceVariant, fontSize: font.body, ...typeface('body'), flexShrink: 1 },
+  value: { color: colors.onSurface, fontSize: font.body, ...typeface('metric'), fontVariant: ['tabular-nums'] },
 }));

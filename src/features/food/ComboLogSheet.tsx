@@ -301,7 +301,7 @@ const styles = themedStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  miniBtnText: { color: colors.onSurface, fontSize: 18, fontWeight: '700', lineHeight: 20 },
+  miniBtnText: { color: colors.onSurface, fontSize: 18, ...typeface('bodyBold'), lineHeight: 20 },
   macroCard: {
     flexDirection: 'row',
     backgroundColor: colors.surface,

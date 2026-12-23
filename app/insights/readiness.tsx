@@ -9,7 +9,7 @@ import { Chip } from '@/ui/cards';
 import { Body, Button, Card, Screen, SectionLabel } from '@/ui/components';
 import { AnimatedLinearBar, ScallopBadge, segmentedCorners } from '@/ui/expressive';
 import { M3Enter } from '@/ui/motion';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const LABELS = { sleep: 'Sleep', restingHr: 'Resting heart rate', hrv: 'HRV', checkin: 'Morning check-in' } as const;
 
@@ -114,7 +114,7 @@ const styles = themedStyles(() => ({
     padding: space.lg,
     marginBottom: space.md,
   },
-  heroSub: { color: colors.onSurfaceVariant, fontSize: font.small, lineHeight: 19 },
+  heroSub: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), lineHeight: 19 },
   segStack: { gap: 3, marginBottom: space.md },
   factorTile: {
     backgroundColor: colors.surface,
@@ -122,7 +122,7 @@ const styles = themedStyles(() => ({
     gap: space.sm,
   },
   factorTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  factorName: { color: colors.onSurface, fontSize: font.body, fontWeight: '700' },
-  factorPts: { fontSize: font.small + 1, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  factorDetail: { color: colors.onSurfaceVariant, fontSize: font.small, lineHeight: 19 },
+  factorName: { color: colors.onSurface, fontSize: font.body, ...typeface('heading') },
+  factorPts: { fontSize: font.small + 1, ...typeface('metric'), fontVariant: ['tabular-nums'] },
+  factorDetail: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body'), lineHeight: 19 },
 }));

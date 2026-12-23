@@ -13,6 +13,8 @@ import { estimateMealPhoto, hasFoodAiKey } from '@/services/foodPhotoAi';
 import { Body, Button, Card, Chips, Field, Screen, SectionLabel, Stepper } from '@/ui/components';
 import { CheckIcon } from '@/ui/icons';
 import { M3Checkmark, M3Expand, M3Pressable, hapticSuccess } from '@/ui/motion';
+import { SkeletonCard } from '@/ui/Skeleton';
+import { showSnackbar } from '@/ui/Snackbar';
 import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const SLOT_OPTIONS = LOG_SLOTS.map((id) => ({ id, label: LOG_SLOT_LABELS[id] }));
@@ -124,6 +126,13 @@ export default function PhotoEstimateScreen() {
       });
     }
     hapticSuccess();
+    showSnackbar({
+      message:
+        !ownFood && saveAsCombo && comboItems.length > 0
+          ? `Logged ${chosen.length} item${chosen.length === 1 ? '' : 's'} & saved combo.`
+          : `Logged ${chosen.length} item${chosen.length === 1 ? '' : 's'}.`,
+      tone: 'accent',
+    });
     router.back();
   };
 
@@ -181,6 +190,13 @@ export default function PhotoEstimateScreen() {
           </View>
         ) : null}
 
+        {busy ? (
+          <M3Expand style={{ marginTop: space.md }}>
+            <SkeletonCard lines={2} showPill />
+            <SkeletonCard lines={2} showPill />
+          </M3Expand>
+        ) : null}
+
         {items && items.length > 0 && totals ? (
           <>
             <SectionLabel>Check before logging</SectionLabel>
@@ -189,8 +205,8 @@ export default function PhotoEstimateScreen() {
               const m = itemMacros(i);
               return (
                 <Card key={i.key} tone={i.include ? 'default' : 'low'}>
-                  <Text style={{ color: i.include ? colors.text : colors.onSurfaceVariant, fontSize: font.body, fontWeight: '700' }}>{i.name}</Text>
-                  <Text style={{ color: colors.onSurfaceVariant, fontSize: font.small }}>
+                  <Text style={{ color: i.include ? colors.text : colors.onSurfaceVariant, fontSize: font.body, ...typeface('heading') }}>{i.name}</Text>
+                  <Text style={{ color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('body') }}>
                     {i.portion} · {CONFIDENCE_LABEL[i.confidence]} · {i.catalogId ? 'values from your food list' : 'values estimated by Claude'}
                   </Text>
                   {i.include ? (

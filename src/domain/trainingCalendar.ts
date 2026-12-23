@@ -71,6 +71,45 @@ export interface OverallStreaks {
   currentNoGapStreak: number;
 }
 
+export type HeatmapLevel = 0 | 1 | 2 | 3 | 4;
+
+export interface HeatmapDayCell {
+  date: DateKey;
+  isToday: boolean;
+  isFuture: boolean;
+  activities: CalendarActivity[];
+  primarySport: ActivityType | null;
+  sports: ActivityType[];
+  totalMin: number;
+  level: HeatmapLevel;
+  planned: CalendarPlanned | null;
+  status: DayConsistencyStatus;
+}
+
+export interface HeatmapWeekColumn {
+  weekStart: DateKey;
+  monthLabel: string | null;
+  days: HeatmapDayCell[];
+}
+
+export interface HeatmapData {
+  weeks: HeatmapWeekColumn[];
+  from: DateKey;
+  to: DateKey;
+  activeDays: number;
+  totalMinutes: number;
+  totalSessions: number;
+  activeWeeks: number;
+}
+
+export function durationToHeatmapLevel(totalMin: number): HeatmapLevel {
+  if (totalMin <= 0) return 0;
+  if (totalMin < 30) return 1;
+  if (totalMin < 60) return 2;
+  if (totalMin < 90) return 3;
+  return 4;
+}
+
 export function monthKey(year: number, monthIndex0: number): string {
   return `${year}-${String(monthIndex0 + 1).padStart(2, '0')}`;
 }
@@ -336,4 +375,111 @@ export function computeStreaks(input: {
     weeklyGoalDays,
     currentNoGapStreak,
   };
+}
+
+/**
+ * Builds a Monday-to-Sunday multi-month heatmap grid ending on the week containing `today`.
+ * Each cell carries a 0..4 duration intensity level so multi-month consistency reads at a glance.
+ */
+export function buildHeatmapGrid(input: {
+  today: DateKey;
+  weekCount?: number;
+  activities: readonly CalendarActivity[];
+  planned: readonly CalendarPlanned[];
+  sportFilter?: ActivityType | 'all';
+}): HeatmapData {
+  const { today, weekCount = 24, sportFilter = 'all' } = input;
+  const currentWeekStart = startOfWeek(today);
+  const from = addDays(currentWeekStart, -(Math.max(1, weekCount) - 1) * 7);
+  const to = addDays(currentWeekStart, 6);
+
+  const actsByDate = new Map<DateKey, CalendarActivity[]>();
+  for (const a of input.activities) {
+    if (a.date < from || a.date > to) continue;
+    if (sportFilter !== 'all' && a.type !== sportFilter) continue;
+    const list = actsByDate.get(a.date) ?? [];
+    list.push(a);
+    actsByDate.set(a.date, list);
+  }
+
+  const planByDate = new Map<DateKey, CalendarPlanned>();
+  for (const p of input.planned) {
+    if (p.date < from || p.date > to) continue;
+    if (!planByDate.has(p.date)) planByDate.set(p.date, p);
+  }
+
+  const weeks: HeatmapWeekColumn[] = [];
+  let activeDays = 0;
+  let totalMinutes = 0;
+  let totalSessions = 0;
+  let activeWeeks = 0;
+  let prevLabeledMonth = -1;
+
+  for (let w = 0; w < weekCount; w++) {
+    const ws = addDays(from, w * 7);
+    const days: HeatmapDayCell[] = [];
+    let weekHadActivity = false;
+    let monthLabel: string | null = null;
+
+    for (let offset = 0; offset < 7; offset++) {
+      const d = addDays(ws, offset);
+      const dateObj = fromDateKey(d);
+      if (monthLabel === null && (dateObj.getDate() === 1 || (w === 0 && offset === 0))) {
+        const m = dateObj.getMonth();
+        if (m !== prevLabeledMonth) {
+          monthLabel = dateObj.toLocaleDateString('en-US', { month: 'short' });
+          prevLabeledMonth = m;
+        }
+      }
+
+      const dayActs = [...(actsByDate.get(d) ?? [])].sort((a, b) => b.durationSec - a.durationSec);
+      const planned = planByDate.get(d) ?? null;
+      const isFuture = d > today;
+      const isToday = d === today;
+
+      const durBySport = new Map<ActivityType, number>();
+      for (const a of dayActs) durBySport.set(a.type, (durBySport.get(a.type) ?? 0) + a.durationSec);
+      const sports = [...durBySport.entries()].sort((a, b) => b[1] - a[1]).map(([type]) => type);
+      const primarySport = sports[0] ?? null;
+      const totalMin = Math.round(dayActs.reduce((s, a) => s + a.durationSec, 0) / 60);
+
+      let status: DayConsistencyStatus;
+      if (dayActs.length > 0) {
+        status = 'active';
+      } else if (isFuture) {
+        status = 'future';
+      } else if (planned && (planned.status === 'sick' || planned.status === 'travel')) {
+        status = 'sick_travel';
+      } else if (planned && planned.sessionType === 'rest') {
+        status = 'rest_planned';
+      } else {
+        status = isToday ? 'future' : 'gap';
+      }
+
+      if (dayActs.length > 0 && !isFuture) {
+        activeDays += 1;
+        totalMinutes += totalMin;
+        totalSessions += dayActs.length;
+        weekHadActivity = true;
+      }
+
+      days.push({
+        date: d,
+        isToday,
+        isFuture,
+        activities: dayActs,
+        primarySport,
+        sports,
+        totalMin,
+        level: dayActs.length > 0 ? durationToHeatmapLevel(totalMin) : 0,
+        planned,
+        status,
+      });
+    }
+
+    if (weekHadActivity) activeWeeks += 1;
+    weeks.push({ weekStart: ws, monthLabel, days });
+  }
+
+  return { weeks, from, to, activeDays, totalMinutes, totalSessions, activeWeeks };
 }
