@@ -334,10 +334,10 @@ Rules of thumb:
 - To tweak behaviour (caps, thresholds, percentages, rep ranges), edit `src/config/tunables.ts`.
 - To add an exercise: append to `src/data/exercises.ts`, drop two frames in `assets/exercises/<id>/0.jpg` and `1.jpg`, run `node scripts/gen-exercise-images.js`.
 - To change the look: Material 3 Expressive (Material You Ocean) tonal surfaces, semantic container roles (`primaryContainer`, `secondaryContainer`, `tertiaryContainer`), expressive radii and typography live in `src/ui/theme.ts`. Native UI-thread spring curves and haptics live in `src/ui/motion.tsx`, and M3 Expressive primitives (`ScallopBadge`, `WavyLinearProgress`, `WavyCircularProgress`, `ConnectedButtonGroup`, `SplitButton`) live in `src/ui/expressive.tsx`. Ambient washes and wavy tracks are drawn with `react-native-svg` + `react-native-reanimated`.
-- To change the app icon: edit the shapes in `scripts/make-icons.js` and run `node scripts/make-icons.js`. It writes every icon the app needs — square icon, the three adaptive layers, splash, favicon and the Android notification icon — from one description, so they can't drift apart. Two deliberate differences: the adaptive layers are drawn smaller, because some launchers mask the icon to a circle and would clip the ceiling line; and the notification icon is solid white on transparency with a thicker ceiling, because Android throws away a small icon's colours and draws only its silhouette, at a size where a thin line disappears. Leaving that icon unset is what makes a notification show a featureless blob: the launcher icon is opaque corner to corner, so its silhouette is a square.
+- To change the Summit icon, edit the rounded mountain strokes and sun in `scripts/make-icons.js` and run `node scripts/make-icons.js`. The mint background fills the launcher mask. Pixel applies a circle and themed icons use the monochrome layer. The same script generates the splash, favicon and white notification silhouette.
 - To add a YouTube video for an exercise: edit `src/data/youtube.json`.
 - To add a food or dish: append to `src/data/foods.ts` or `src/data/indianRegionalFoods.ts` (new ids are added on the next launch; existing rows aren't overwritten).
-- The widget lives in `plugins/withStepsWidget.js` (the name still says steps so that widgets already placed on a home screen keep working): the Kotlin, layout and manifest entry are generated into `android/` at prebuild, so edit the plugin, not the generated files.
+- Android generates the widgets at prebuild from `plugins/withTodayWidget.js`, `plugins/today/TodayWidgetProvider.kt`, `plugins/withStepsWidget.js` and `plugins/withYearlyGoalsWidget.js`. The iOS layouts live in `targets/widget/HeadroomWidget.swift`.
 
 ## The plan for a day
 
@@ -425,6 +425,14 @@ Adding another named meal means adding it to `LOG_SLOTS` and `LOG_SLOT_LABELS` i
 - **Strength**: double progression. Top of the rep range on every set at RPE ≤ 8 → +2.5–5 lb upper / +5–10 lb lower. Missing the bottom of the range two sessions running → drop ~7.5 %.
 - **Running paces**: Daniels VDOT from your 5K time; re-estimated every 3 weeks from runs with heart rate, ±1 VDOT per update.
 - **Nutrition**: Mifflin-St Jeor × activity − deficit (0.6 %/week, ≤ 500 kcal, never below BMR). Protein 1.8 g/kg, fat ≥ 0.8 g/kg, carbs the rest; +15 % carbs on run/tennis days, −15 % on rest days. Reviewed every 14 days against the weight trend.
+
+## Today widget
+
+On Pixel, long-press an empty space on the home screen, choose **Widgets → Headroom → Today**, then place it and resize it. The wide layout shows your session, target time, workout details and readiness. The smaller square puts minutes first. The one-row layout focuses on the workout. On iOS, choose **Today** in the Headroom gallery for the small or medium home screen widget or inline or rectangular lock screen view.
+
+Tap to open today's plan. Headroom uses the current local date when you tap, even if the plan has changed since the last refresh. Completed workouts show their status without counting planned minutes as actual minutes. A dash means there is no readiness reading yet.
+
+Both platforms use `src/domain/todayWidget.ts`. The app publishes a local snapshot after plan or readiness changes, including tomorrow's workout if available. The operating system controls refresh timing. Open the app to refresh if the widget is out of date.
 
 ## The steps and VO2 max widget
 

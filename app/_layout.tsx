@@ -21,6 +21,7 @@ import migrations from '@/db/migrations/migrations';
 import { ensureDefaults } from '@/db/repos/setup';
 import { settings } from '@/db/schema';
 import { onAppForeground, onAppStart } from '@/sync/appStart';
+import { publishTodayWidget, watchTodayWidget } from '@/sync/widget';
 import { CelebrationHost } from '@/ui/CelebrationHost';
 import { SnackbarHost } from '@/ui/Snackbar';
 import {
@@ -163,6 +164,8 @@ function App() {
   useEffect(() => {
     if (!onboarded) return;
     void onAppStart();
+    const stopWatching = watchTodayWidget();
+    publishTodayWidget();
     const handle = (response: Notifications.NotificationResponse | null) => {
       if (!response?.notification.request.content.data?.review) return;
       Notifications.clearLastNotificationResponse();
@@ -173,8 +176,9 @@ function App() {
     handle(Notifications.getLastNotificationResponse());
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void onAppForeground();
+      if (state === 'background') publishTodayWidget();
     });
-    return () => { sub.remove(); listener.remove(); };
+    return () => { sub.remove(); listener.remove(); stopWatching(); };
   }, [onboarded]);
 
   useEffect(() => {
@@ -203,6 +207,7 @@ function App() {
           <Stack.Screen name="exercises" />
           <Stack.Screen name="workout/[id]" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="plan" />
+          <Stack.Screen name="today-plan" />
           <Stack.Screen name="run" />
           <Stack.Screen name="ride" />
           <Stack.Screen name="activity" />

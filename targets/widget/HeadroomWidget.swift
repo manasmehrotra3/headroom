@@ -1,5 +1,6 @@
 // Headroom's iOS widgets:
-// 1. Steps and VO2 max (existing)
+// Today, plus the existing widgets:
+// 1. Steps and VO2 max
 // 2. Yearly Distance Goals (combined stacked progress bars with YTD pace markers)
 // 3. Dedicated Running, Cycling, and Swimming yearly goal widgets (scallop badge + lock screen)
 //
@@ -844,10 +845,173 @@ struct HeadroomSwimGoalWidget: Widget {
 @main
 struct HeadroomWidgets: WidgetBundle {
   var body: some Widget {
+    HeadroomTodayWidget()
     HeadroomStatsWidget()
     HeadroomYearlyGoalsWidget()
     HeadroomRunGoalWidget()
     HeadroomCyclingGoalWidget()
     HeadroomSwimGoalWidget()
+  }
+}
+
+// MARK: - Today
+
+private struct TodayPlan: Decodable {
+  let kind: String
+  let title: String
+  let detail: String
+  let minutes: Int?
+  let score: String
+
+  static let sample = TodayPlan(kind: "run", title: "Easy run", detail: "40 min · Easy effort", minutes: 40, score: "Readiness 82")
+  static let empty = TodayPlan(kind: "rest", title: "Today's plan", detail: "Open Headroom to sync", minutes: nil, score: "Readiness —")
+  var symbol: String {
+    switch kind {
+    case "run": return "figure.run"
+    case "bike": return "figure.outdoor.cycle"
+    case "swim": return "figure.pool.swim"
+    case "strength": return "dumbbell.fill"
+    case "mobility": return "figure.cooldown"
+    case "tennis": return "tennisball"
+    case "race": return "flag.checkered"
+    case "done": return "checkmark.circle.fill"
+    default: return "moon.stars.fill"
+    }
+  }
+}
+
+private struct TodayEntry: TimelineEntry {
+  let date: Date
+  let plan: TodayPlan
+}
+
+private struct TodayProvider: TimelineProvider {
+  func placeholder(in context: Context) -> TodayEntry { TodayEntry(date: .now, plan: .sample) }
+
+  private func entries() -> [TodayEntry] {
+    let json = UserDefaults(suiteName: appGroup)?.string(forKey: "todayPlan") ?? "{}"
+    let plans = (try? JSONDecoder().decode([String: TodayPlan].self, from: Data(json.utf8))) ?? [:]
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.calendar = Calendar(identifier: .gregorian)
+    format.timeZone = .current
+    format.dateFormat = "yyyy-MM-dd"
+    let now = Date()
+    let calendar = Calendar.current
+    // Include an expiry entry so an old workout never persists into the following day.
+    return (0...2).compactMap { offset in
+      guard let day = calendar.date(byAdding: .day, value: offset, to: now) else { return nil }
+      let date = offset == 0 ? now : calendar.startOfDay(for: day)
+      return TodayEntry(date: date, plan: plans[format.string(from: date)] ?? .empty)
+    }
+  }
+
+  func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
+    completion(context.isPreview ? placeholder(in: context) : entries().first ?? TodayEntry(date: .now, plan: .empty))
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
+    completion(Timeline(entries: entries(), policy: .after(.now.addingTimeInterval(1800))))
+  }
+}
+
+private struct SummitMark: View {
+  var body: some View {
+    Canvas { ctx, size in
+      ctx.scaleBy(x: size.width / 100, y: size.height / 100)
+      ctx.fill(Path(ellipseIn: CGRect(x: 0, y: 0, width: 100, height: 100)), with: .color(Color(red: 0.565, green: 0.914, blue: 0.722)))
+      ctx.fill(Path(ellipseIn: CGRect(x: 27, y: 23, width: 18, height: 18)), with: .color(.white))
+      var trail = Path()
+      trail.addLines([CGPoint(x: 19,y: 66), CGPoint(x: 35,y: 51), CGPoint(x: 44,y: 58), CGPoint(x: 61,y: 31), CGPoint(x: 79,y: 66)])
+      ctx.stroke(trail, with: .color(Color(red: 0.063, green: 0.235, blue: 0.247)), style: StrokeStyle(lineWidth: 10, lineCap: .round, lineJoin: .round))
+    }.frame(width: 22, height: 22).accessibilityHidden(true)
+  }
+}
+
+private struct TodayWidgetView: View {
+  let entry: TodayEntry
+  @Environment(\.widgetFamily) private var family
+  @Environment(\.colorScheme) private var scheme
+  private var plan: TodayPlan { entry.plan }
+  private var dark: Bool { scheme == .dark }
+  private var accent: Color { dark ? Palette.primary : Color(red: 0, green: 0.32, blue: 0.53) }
+
+  var body: some View {
+    content
+      .widgetURL(URL(string: "headroom:///today-plan"))
+      .containerBackground(for: .widget) {
+        if family == .systemMedium {
+          dark ? Color(red: 0, green: 0.247, blue: 0.376) : Color(red: 0.81, green: 0.91, blue: 1)
+        } else {
+          dark ? Color(red: 0.11, green: 0.14, blue: 0.17) : Color(red: 0.92, green: 0.94, blue: 0.96)
+        }
+      }
+  }
+
+  @ViewBuilder private var content: some View {
+    switch family {
+    case .accessoryInline:
+      Label([plan.title, plan.detail].filter { !$0.isEmpty }.joined(separator: " · "), systemImage: plan.symbol)
+    case .accessoryRectangular:
+      HStack {
+        Image(systemName: plan.symbol).font(.title2)
+        VStack(alignment: .leading) {
+          Text(plan.title).bold()
+          Text(plan.detail).font(.caption)
+        }
+      }.lineLimit(1).minimumScaleFactor(0.72)
+    case .systemMedium:
+      VStack(alignment: .leading, spacing: 4) {
+        HStack {
+          SummitMark()
+          Text("Today").bold()
+          Spacer()
+          Text(entry.date, format: .dateTime.weekday(.abbreviated).month(.abbreviated).day()).opacity(0.8)
+        }.font(.caption)
+        HStack {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(plan.title).font(.system(size: 30, weight: .bold, design: .rounded)).lineLimit(2)
+            if !plan.detail.isEmpty { Text(plan.detail).font(.subheadline).opacity(0.85) }
+          }.minimumScaleFactor(0.65)
+          Spacer(minLength: 3)
+          ZStack {
+            ScallopShape().fill(accent)
+            Image(systemName: plan.symbol).font(.system(size: 36, weight: .medium))
+              .foregroundStyle(dark ? Color(red: 0, green: 0.2, blue: 0.31) : .white)
+          }.frame(width: 78, height: 78)
+        }.frame(maxHeight: .infinity)
+        HStack {
+          Text(plan.score).privacySensitive()
+          Spacer()
+          Text("View plan ↗")
+        }.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.75)
+      }
+    default:
+      VStack(alignment: .leading, spacing: 4) {
+        Label("Today", systemImage: plan.symbol).foregroundStyle(accent).font(.subheadline.bold())
+        Spacer(minLength: 0)
+        Text(plan.minutes.map { String($0) + " min" } ?? plan.title)
+          .font(.system(size: 28, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.55)
+        Text(plan.minutes == nil ? plan.detail : plan.title).font(.subheadline).lineLimit(2).minimumScaleFactor(0.75)
+        Spacer(minLength: 0)
+        HStack {
+          Text(plan.score).privacySensitive().padding(.horizontal, 8).padding(.vertical, 5)
+            .background(accent.opacity(0.15), in: Capsule()).foregroundStyle(accent)
+          Spacer(minLength: 0)
+          Image(systemName: "arrow.up.right")
+        }.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+      }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
+private struct HeadroomTodayWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "HeadroomToday", provider: TodayProvider()) { entry in
+      TodayWidgetView(entry: entry)
+    }
+    .configurationDisplayName("Today")
+    .description("Your workout and readiness. Tap to open today's plan.")
+    .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
   }
 }

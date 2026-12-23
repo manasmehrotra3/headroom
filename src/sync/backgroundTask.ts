@@ -13,6 +13,7 @@ import { adjustToday, ensureWeek, linkActivitiesToSessions } from '@/db/repos/pl
 import { addDays, parseTimeOfDay, startOfWeek, todayKey } from '@/domain/dates';
 
 import { prepareDueReview } from './weeklyReview';
+import { publishTodayWidget } from './widget';
 import { backUpIfDue } from './autoBackup';
 import { scheduleDailyNotifications } from './digest';
 import { activeSource, getSyncValue, setSyncValue, syncNow } from './syncService';
@@ -42,6 +43,7 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
       linkActivitiesToSessions(addDays(today, -7), today);
     }
     adjustToday(today);
+    publishTodayWidget();
     await scheduleDailyNotifications();
     setSyncValue(DIGEST_DATE_KEY, today);
     return BackgroundTask.BackgroundTaskResult.Success;
