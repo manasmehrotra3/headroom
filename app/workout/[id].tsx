@@ -24,6 +24,7 @@ import { RestTimer } from '@/features/workout/RestTimer';
 import { SetLogger, type SetInput } from '@/features/workout/SetLogger';
 import { WorkoutSummary } from '@/features/workout/WorkoutSummary';
 import { useActiveWorkout } from '@/stores/activeWorkout';
+import { checkPostSyncCelebrations } from '@/sync/celebrationEngine';
 import { cancelRestNotification, scheduleRestNotification } from '@/sync/notifications';
 import { Body, Button, Card } from '@/ui/components';
 import { AnimatedLinearBar, segmentedCorners } from '@/ui/expressive';
@@ -116,6 +117,7 @@ export default function WorkoutPlayer() {
     finishWorkout(workoutId, sessionRpe);
     resetStore();
     router.back();
+    checkPostSyncCelebrations();
   };
 
   if (showSummary || (allDone && plan.length > 0 && sets.length > 0)) {

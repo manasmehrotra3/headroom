@@ -9,6 +9,7 @@ import Animated, { FadeInDown, FadeOutDown, useReducedMotion } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
+import { useCelebrationStore } from '@/stores/celebrations';
 import { M3Pressable, hapticSuccess, hapticTap } from './motion';
 import { colors, elevation, font, radius, space, themedStyles, typeface } from './theme';
 
@@ -56,6 +57,7 @@ export function dismissSnackbar(): void {
 export function SnackbarHost() {
   const current = useSnackbarStore((s) => s.current);
   const dismiss = useSnackbarStore((s) => s.dismiss);
+  const celebrationActive = useCelebrationStore((s) => s.micro !== null || s.sheet !== null);
   const insets = useSafeAreaInsets();
   const segments = useSegments();
   const reducedMotion = useReducedMotion();
@@ -71,7 +73,7 @@ export function SnackbarHost() {
     return () => clearTimeout(timer);
   }, [current, dismiss]);
 
-  if (!current) return null;
+  if (!current || (celebrationActive && !current.actionLabel)) return null;
 
   const tone = current.tone ?? 'default';
   const bg =

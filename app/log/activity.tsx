@@ -7,6 +7,7 @@ import { upsertActivity } from '@/db/repos/activityRepo';
 import { ACTIVITY_TYPES, type ActivityType } from '@/db/schema';
 import { addDays, todayKey } from '@/domain/dates';
 import { milesToMeters } from '@/domain/units';
+import { checkPostSyncCelebrations } from '@/sync/celebrationEngine';
 import { importFitFromUri } from '@/sync/fitSync';
 import { dedupeRange, recomputeRange } from '@/sync/syncService';
 import { publishWidget } from '@/sync/widget';
@@ -57,6 +58,7 @@ export default function LogActivity() {
     publishWidget();
     hapticSuccess();
     router.back();
+    checkPostSyncCelebrations(today);
   };
 
   const importFit = async () => {
@@ -69,6 +71,7 @@ export default function LogActivity() {
       publishWidget();
       hapticSuccess();
       router.replace(`/activity/${res.activityId}`);
+      checkPostSyncCelebrations(today);
     } else {
       Alert.alert('Could not import FIT file', res.message);
     }

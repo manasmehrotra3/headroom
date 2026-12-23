@@ -19,6 +19,7 @@ import migrations from '@/db/migrations/migrations';
 import { ensureDefaults } from '@/db/repos/setup';
 import { settings } from '@/db/schema';
 import { onAppForeground, onAppStart } from '@/sync/appStart';
+import { CelebrationHost } from '@/ui/CelebrationHost';
 import { SnackbarHost } from '@/ui/Snackbar';
 import {
   colors,
@@ -197,6 +198,7 @@ function App() {
         </Stack.Protected>
       </Stack>
       <SnackbarHost />
+      <CelebrationHost />
     </View>
   );
 }

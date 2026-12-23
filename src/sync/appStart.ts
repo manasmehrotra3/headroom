@@ -8,6 +8,7 @@ import { ensureNutritionTargets } from '@/db/repos/nutritionRepo';
 
 import { backUpIfDue } from './autoBackup';
 import { registerBackgroundSync } from './backgroundTask';
+import { checkPostSyncCelebrations, seedCelebrationBaselineIfNeeded } from './celebrationEngine';
 import { scheduleDailyNotifications } from './digest';
 import { backfillRecentGarminFits } from './fitSync';
 import { configureNotifications } from './notifications';
@@ -24,6 +25,7 @@ export async function onAppStart(): Promise<void> {
   ensureWeek(weekStart, today);
   ensureNutritionTargets(today);
   adjustToday(today);
+  seedCelebrationBaselineIfNeeded(today);
 
   if (started) return;
   started = true;
@@ -38,6 +40,7 @@ export async function onAppStart(): Promise<void> {
     refreshWeek(weekStart, today);
     adjustToday(today);
   }
+  checkPostSyncCelebrations(today);
   publishWidget();
   await scheduleDailyNotifications();
   backUpIfDue();
@@ -56,6 +59,7 @@ export async function onAppForeground(): Promise<void> {
     linkActivitiesToSessions(addDays(today, -7), today);
     void backfillRecentGarminFits(3);
   }
+  checkPostSyncCelebrations(today);
   publishWidget();
   await scheduleDailyNotifications();
   backUpIfDue();
@@ -71,6 +75,7 @@ export async function manualRefreshToday(): Promise<SyncResult> {
     refreshWeek(weekStart, today);
     adjustToday(today);
     publishWidget();
+    checkPostSyncCelebrations(today);
     void backfillRecentGarminFits(3);
   }
   return result;

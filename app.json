@@ -2,7 +2,7 @@
   "expo": {
     "name": "Headroom",
     "slug": "headroom",
-    "version": "0.30.0",
+    "version": "0.31.0",
     "scheme": "headroom",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,7 +10,7 @@
     "backgroundColor": "#101418",
     "ios": {
       "bundleIdentifier": "com.manasmehrotra.headroom",
-      "buildNumber": "32",
+      "buildNumber": "33",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.manasmehrotra.headroom",
-      "versionCode": 38,
+      "versionCode": 39,
       "adaptiveIcon": {
         "backgroundColor": "#0E0F12",
         "foregroundImage": "./assets/android-icon-foreground.png",

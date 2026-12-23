@@ -5,12 +5,17 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 
 import { db } from '@/db/client';
-import { dailyMetrics, equipment, settings } from '@/db/schema';
+import { dailyMetrics, equipment, settings, syncState } from '@/db/schema';
 import { formatTimeOfDay12h, parseTimeOfDay } from '@/domain/dates';
 import { formatGoalMiles, YEARLY_GOAL_SPORTS, YEARLY_SPORT_META } from '@/domain/yearlyGoals';
 import { metersToMiles } from '@/domain/units';
 import { TabHeader } from '@/features/navigation/TabHeader';
 import { PHONE_HEALTH } from '@/sources/phoneHealth';
+import {
+  CELEBRATIONS_ENABLED_KEY,
+  setCelebrationsEnabled,
+  triggerCelebrationPreview,
+} from '@/sync/celebrationEngine';
 import { Body, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { DISCLAIMER } from '@/ui/disclaimer';
 import { ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
@@ -53,6 +58,10 @@ const THEME_OPTIONS = [
 
 export default function SettingsTab() {
   const { data: settingsRows } = useLiveQuery(db.select().from(settings));
+  const { data: celebrationRows } = useLiveQuery(
+    db.select().from(syncState).where(eq(syncState.key, CELEBRATIONS_ENABLED_KEY)),
+  );
+  const celebrationsOn = celebrationRows[0]?.value !== '0';
   const { data: availableEquipment } = useLiveQuery(db.select().from(equipment).where(eq(equipment.available, true)));
   const { data: vo2Rows } = useLiveQuery(
     db.select({ vo2Max: dailyMetrics.vo2Max }).from(dailyMetrics).where(isNotNull(dailyMetrics.vo2Max)).orderBy(desc(dailyMetrics.date)).limit(1),
@@ -207,6 +216,38 @@ export default function SettingsTab() {
           </View>
 
           <Body dim>Changes repaint the whole app immediately. System mode follows your phone&apos;s light or dark setting.</Body>
+
+          <View style={styles.celebrationDivider} />
+          <View style={styles.celebrationRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={styles.celebrationTitle}>Celebration animations</Text>
+              <Text style={styles.celebrationDesc}>Confetti and badges for PBs, weight drops, and daily goals.</Text>
+            </View>
+            <M3Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: celebrationsOn }}
+              accessibilityLabel="Toggle celebration animations"
+              onPress={() => setCelebrationsEnabled(!celebrationsOn)}
+              haptic="select"
+              scaleTo={0.93}
+              style={[styles.switchTrack, celebrationsOn && styles.switchTrackOn]}
+            >
+              <View style={[styles.switchThumb, celebrationsOn && styles.switchThumbOn]} />
+            </M3Pressable>
+          </View>
+          {celebrationsOn ? (
+            <View style={styles.previewRow}>
+              <M3Pressable
+                accessibilityRole="button"
+                onPress={triggerCelebrationPreview}
+                haptic="tap"
+                scaleTo={0.95}
+                style={styles.previewPill}
+              >
+                <Text style={styles.previewPillText}>Preview celebration</Text>
+              </M3Pressable>
+            </View>
+          ) : null}
         </Card>
       </M3Enter>
 
@@ -303,5 +344,63 @@ const styles = themedStyles(() => ({
     color: colors.onSurfaceVariant,
     fontSize: font.small - 1,
     lineHeight: 18,
+  },
+  celebrationDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: space.xs,
+  },
+  celebrationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  celebrationTitle: {
+    color: colors.onSurface,
+    fontSize: font.body,
+    ...typeface('heading'),
+  },
+  celebrationDesc: {
+    color: colors.onSurfaceVariant,
+    fontSize: font.small - 1,
+    ...typeface('body'),
+    lineHeight: 18,
+  },
+  switchTrack: {
+    width: 52,
+    height: 30,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceHighest,
+    padding: 3,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+  },
+  switchTrackOn: {
+    backgroundColor: colors.primary,
+    alignItems: 'flex-end',
+  },
+  switchThumb: {
+    width: 24,
+    height: 24,
+    borderRadius: 99,
+    backgroundColor: colors.onSurfaceVariant,
+  },
+  switchThumbOn: {
+    backgroundColor: colors.onPrimary,
+  },
+  previewRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+  },
+  previewPill: {
+    backgroundColor: colors.primaryContainer,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+  },
+  previewPillText: {
+    color: colors.onPrimaryContainer,
+    fontSize: font.small,
+    ...typeface('bodyBold'),
   },
 }));

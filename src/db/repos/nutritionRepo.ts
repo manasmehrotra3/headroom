@@ -12,6 +12,7 @@ import { computeTargets, recalcAdjustment, targetsForDay, type DayType, type Tar
 import { addMacros, scale, ZERO_MACROS, type FoodItem, type LogSlot, type Macros, type MealSlot } from '@/domain/nutrition/types';
 import { SESSION_TYPES } from '@/domain/schedule';
 import { weightTrend } from '@/domain/weightTrend';
+import { checkFoodCelebrations } from '@/sync/celebrationEngine';
 
 import { db } from '../client';
 import {
@@ -325,6 +326,7 @@ export function logFood(input: { date: DateKey; slot: LogSlot; food: FoodRow; se
       loggedAt: new Date(),
     })
     .run();
+  checkFoodCelebrations(input.date);
 }
 
 export function deleteFoodLog(id: number): void {
@@ -349,6 +351,7 @@ export function copyYesterday(date: DateKey, slot?: LogSlot): number {
   db.transaction((tx) => {
     for (const { id: _id, ...row } of rows) tx.insert(foodLogs).values({ ...row, date, loggedAt: new Date() }).run();
   });
+  if (rows.length > 0) checkFoodCelebrations(date);
   return rows.length;
 }
 
@@ -685,6 +688,7 @@ export function logMealCombo(input: {
       .where(eq(mealCombos.id, combo.id))
       .run();
   });
+  if (logged > 0) checkFoodCelebrations(input.date);
   return logged;
 }
 

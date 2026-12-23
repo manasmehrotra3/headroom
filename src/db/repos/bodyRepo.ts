@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import { toDateKey } from '@/domain/dates';
+import { checkWeightCelebrations } from '@/sync/celebrationEngine';
 
 import { db } from '../client';
 import { bodyMeasurements } from '../schema';
@@ -9,6 +10,7 @@ export function addWeighIn(weightKg: number, measuredAt: Date = new Date(), wais
   db.insert(bodyMeasurements)
     .values({ date: toDateKey(measuredAt), measuredAt, weightKg, waistCm, source: 'manual' })
     .run();
+  checkWeightCelebrations();
 }
 
 export function deleteMeasurement(id: number): void {
