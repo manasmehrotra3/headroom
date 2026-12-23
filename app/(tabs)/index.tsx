@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Text, View } from 'react-native';
 
 import { TUNABLES } from '@/config/tunables';
 import { db } from '@/db/client';
 import { dayTargets, totalsOn } from '@/db/repos/nutritionRepo';
-import { sessionOnDate } from '@/db/repos/planRepo';
+import { ensureWeek, sessionOnDate } from '@/db/repos/planRepo';
 import { currentRaceContext } from '@/db/repos/raceRepo';
 import { activities, bodyMeasurements, checkins, dailyMetrics, foodLogs, nutritionTargets, plannedSessions, races, settings, syncState } from '@/db/schema';
 import { useDbValue } from '@/db/useDbValue';
@@ -23,9 +23,15 @@ import { SessionCard } from '@/features/plan/SessionCard';
 import { DoneToday } from '@/features/today/DoneToday';
 import { StepsCard } from '@/features/today/StepsCard';
 import { YearlyGoalsCard } from '@/features/today/YearlyGoalsCard';
+import { CheckinForm } from '@/features/recovery/CheckinForm';
 import { RpePrompt } from '@/features/recovery/RpePrompt';
 import { TrendsCard } from '@/features/today/TrendsCard';
-import { WeekList } from '@/features/today/WeekList';
+import { WeekStrip } from '@/features/today/WeekStrip';
+import { shortSessionTitle, WeekList } from '@/features/today/WeekList';
+import { useSessionActions } from '@/features/plan/useSessionActions';
+import { todayLayout } from '@/domain/todayLayout';
+import { Disclosure } from '@/ui/Disclosure';
+import { MetricValue } from '@/ui/MetricValue';
 import { beginWorkout } from '@/features/workout/startWorkout';
 import { keyExpiryNotice } from '@/sources/garminApiMapping';
 import { PHONE_HEALTH } from '@/sources/phoneHealth';
@@ -37,7 +43,7 @@ import { PagedStatCards, SectionHeader, StatPair, type StatCardProps, type Tone 
 import { Body, Button, Card, Screen } from '@/ui/components';
 import { formatSyncFreshness } from '@/ui/format';
 import { HeartIcon, RefreshIcon } from '@/ui/icons';
-import { M3Enter, M3Expand, M3Pressable, M3Spin, hapticSuccess } from '@/ui/motion';
+import { M3Enter, M3Expand, M3Pressable, M3Spin, M3Sheet, hapticSuccess } from '@/ui/motion';
 import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const ACWR_TONES: Record<AcwrLabel, Tone> = { low: 'neutral', sweet_spot: 'accent', caution: 'warning', high: 'danger', insufficient: 'neutral' };
@@ -51,24 +57,36 @@ function hoursMinutes(min: number): string {
 
 /** Morning dashboard in Material 3 Expressive (Material You Ocean) with staggered native motion. */
 export default function TodayTab() {
-  const today = todayKey();
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const today = todayKey(new Date(nowTick));
+  const tomorrow = addDays(today, 1);
+  const [editing, setEditing] = useState(false);
+  const [picked, selectDay] = useState<string | null>(null);
+  useEffect(() => {
+    const update = () => setNowTick(Date.now());
+    const timer = setInterval(update, 60000);
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') update(); });
+    return () => { clearInterval(timer); sub.remove(); };
+  }, []);
+  useEffect(() => { selectDay(null); ensureWeek(startOfWeek(today), today); }, [today]);
   const yearStart = yearStartKey(yearOf(today));
   const weekStart = startOfWeek(today);
-  const { data: metricsRows } = useLiveQuery(db.select().from(dailyMetrics).where(eq(dailyMetrics.date, today)));
-  const { data: checkinRows } = useLiveQuery(db.select().from(checkins).where(eq(checkins.date, today)));
-  const { data: sessionRows, updatedAt: sessionsAt } = useLiveQuery(db.select().from(plannedSessions).where(eq(plannedSessions.date, today)));
+  const { data: metricsRows } = useLiveQuery(db.select().from(dailyMetrics).where(eq(dailyMetrics.date, today)), [today]);
+  const { data: checkinRows } = useLiveQuery(db.select().from(checkins).where(eq(checkins.date, today)), [today]);
+  const { data: sessionRows, updatedAt: sessionsAt } = useLiveQuery(db.select().from(plannedSessions).where(eq(plannedSessions.date, today)), [today]);
   const { data: weekRows } = useLiveQuery(
     db
       .select()
       .from(plannedSessions)
       .where(and(gte(plannedSessions.date, weekStart), lte(plannedSessions.date, addDays(weekStart, 6)))),
+    [weekStart],
   );
-  const { data: logRows } = useLiveQuery(db.select().from(foodLogs).where(eq(foodLogs.date, today)));
+  const { data: logRows } = useLiveQuery(db.select().from(foodLogs).where(eq(foodLogs.date, today)), [today]);
   const { updatedAt: targetsAt } = useLiveQuery(db.select({ id: nutritionTargets.id }).from(nutritionTargets).orderBy(desc(nutritionTargets.id)).limit(1));
   const { updatedAt: racesAt } = useLiveQuery(db.select({ id: races.id }).from(races));
   const { data: weightRows } = useLiveQuery(db.select().from(bodyMeasurements).orderBy(asc(bodyMeasurements.measuredAt)));
   const { data: settingsRows } = useLiveQuery(db.select().from(settings).where(eq(settings.id, 1)));
-  const { data: activityRows } = useLiveQuery(db.select().from(activities).where(eq(activities.date, today)));
+  const { data: activityRows } = useLiveQuery(db.select().from(activities).where(eq(activities.date, today)), [today]);
   const { data: ytdActivityRows } = useLiveQuery(
     db
       .select({
@@ -88,10 +106,10 @@ export default function TodayTab() {
       .from(dailyMetrics)
       .where(gte(dailyMetrics.date, addDays(today, -365)))
       .orderBy(asc(dailyMetrics.date)),
+    [today],
   );
   const [notifGranted, setNotifGranted] = useState<boolean | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [nowTick, setNowTick] = useState(() => Date.now());
   const race = useDbValue(() => currentRaceContext(today), [today, racesAt]);
 
   useFocusEffect(
@@ -118,8 +136,18 @@ export default function TodayTab() {
   const settingsRow = settingsRows[0];
   const sessionRow = sessionRows[0];
   const fallbackSession = useDbValue(() => sessionOnDate(today), [today, sessionsAt]);
-  const session = sessionRow ? { ...sessionRow, detail: sessionRow.detail as unknown as SessionDetail } : fallbackSession;
+  const session = sessionRow?.date === today ? { ...sessionRow, detail: sessionRow.detail as unknown as SessionDetail } : fallbackSession;
   const weekSessions = weekRows.map((r) => ({ ...r, detail: r.detail as unknown as SessionDetail })) as PlannedSession[];
+
+  const { openActions, sheet } = useSessionActions(weekSessions);
+  const selected = picked && picked !== today ? weekSessions.find((s) => s.date === picked) ?? session : session;
+  const recorded = activityRows.filter((a) => a.duplicateOf === null && a.date === today);
+  const linked = recorded.find((a) => a.id === sessionRow?.activityId || (session?.id != null && session.id === a.plannedSessionId));
+  const { evening, showRecovery, promptCheckIn } = todayLayout(new Date(nowTick).getHours(), recorded.length > 0 || session?.status === 'done');
+  useEffect(() => {
+    if (evening) ensureWeek(startOfWeek(tomorrow), today);
+  }, [evening, today, tomorrow]);
+  const next = useDbValue(() => evening ? sessionOnDate(tomorrow) : undefined, [evening, tomorrow, sessionsAt]);
 
   const readinessBand = ((metrics?.readinessBreakdown as { band?: ReadinessBand } | null)?.band ?? 'unknown') as ReadinessBand;
   const acwr = metrics?.acwr ?? null;
@@ -201,27 +229,72 @@ export default function TodayTab() {
     ],
   ];
 
+  const nutrition = (
+    <M3Enter index={evening ? 1 : 3}>
+        <SectionHeader title="Food" action={{ label: 'Log', onPress: () => router.navigate('/food') }} />
+        {targets ? (
+          <StatPair
+            left={{
+              label: 'Calories',
+              value: Math.round(eaten.kcal).toLocaleString(),
+              unit: `/ ${Math.round(targets.kcal).toLocaleString()}`,
+              progress: targets.kcal > 0 ? eaten.kcal / targets.kcal : 0,
+              progressColor: eaten.kcal > targets.kcal ? colors.warning : colors.primary,
+              chip:
+                eaten.kcal > targets.kcal
+                  ? { label: `${Math.round(eaten.kcal - targets.kcal)} over`, tone: 'warning' }
+                  : { label: `${Math.round(targets.kcal - eaten.kcal).toLocaleString()} left` },
+              onPress: () => router.navigate('/food'),
+            }}
+            right={{
+              label: 'Protein',
+              value: String(Math.round(eaten.proteinG)),
+              unit: `/ ${Math.round(targets.proteinG)} g`,
+              progress: targets.proteinG > 0 ? eaten.proteinG / targets.proteinG : 0,
+              progressColor: eaten.proteinG >= targets.proteinG ? colors.success : colors.tertiary,
+              chip:
+                eaten.proteinG >= targets.proteinG
+                  ? { label: 'Target hit', tone: 'accent' }
+                  : { label: `${Math.round(targets.proteinG - eaten.proteinG)} g to go`, tone: 'tertiary' },
+              onPress: () => router.navigate('/food'),
+            }}
+          />
+        ) : (
+          <Card>
+            <Body dim>Targets appear once your profile is saved.</Body>
+          </Card>
+        )}
+      </M3Enter>
+  );
+
   return (
-    <Screen bottomInset refreshing={refreshing} onRefresh={() => void onRefresh()}>
+    <Screen scrollKey="index" bottomInset refreshing={refreshing} onRefresh={() => void onRefresh()}>
       <TabHeader greeting />
 
-      {!noSource ? (
-        <View style={styles.freshnessRow}>
-          <M3Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Sync now"
-            onPress={() => void onRefresh()}
-            haptic="tap"
-            scaleTo={0.96}
-            style={styles.freshnessPill}
-          >
-            <M3Spin spinning={refreshing}>
-              <RefreshIcon color={refreshing ? colors.primary : colors.onSurfaceVariant} size={13} />
-            </M3Spin>
-            <Text style={[styles.freshnessText, refreshing && { color: colors.primary }]}>{freshnessText}</Text>
-          </M3Pressable>
-        </View>
-      ) : null}
+      <View style={styles.context}>
+        <M3Pressable accessibilityRole="button" onPress={() => router.push('/insights/readiness')} style={styles.readiness}>
+          <Text style={styles.scoreLabel}>Readiness</Text>
+          <MetricValue style={styles.scoreLabel} value={String(metrics?.readiness ?? '—')} />
+        </M3Pressable>
+        {!noSource ? (
+          <View style={styles.freshnessRow}>
+            <M3Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Sync now"
+              onPress={() => void onRefresh()}
+              haptic="tap"
+              scaleTo={0.96}
+              style={styles.freshnessPill}
+            >
+              <M3Spin spinning={refreshing}>
+                <RefreshIcon color={refreshing ? colors.primary : colors.onSurfaceVariant} size={13} />
+              </M3Spin>
+              <Text style={[styles.freshnessText, refreshing && { color: colors.primary }]}>{freshnessText}</Text>
+            </M3Pressable>
+          </View>
+        ) : null}
+
+      </View>
 
       {noSource ? (
         <M3Enter index={0}>
@@ -258,19 +331,44 @@ export default function TodayTab() {
       ) : null}
 
       <M3Enter index={0}>
-        <PagedStatCards pages={pages} />
+        {selected ? (
+          <SessionCard key={selected.date} session={selected} isToday={selected.date === today} featured
+            actualMin={linked && selected.date === today ? Math.round(linked.durationSec / 60) : undefined}
+            onActions={() => openActions(selected)} />
+        ) : <Card><Body dim>No session scheduled today.</Body></Card>}
+        <WeekStrip sessions={weekSessions} start={weekStart} today={today} selected={selected?.date ?? today} onSelect={selectDay} />
+        {selected === session && session && session.addOn && session.status === 'done' && !activityRows.some((a) => a.type === 'strength') ? (
+          <Button
+            variant="secondary"
+            label="Start the 10-min core add-on"
+            onPress={() => {
+              const { workoutId } = beginWorkout('strength_light', 'normal', null);
+              router.push(`/workout/${workoutId}`);
+            }}
+          />
+        ) : null}
       </M3Enter>
 
-      <M3Enter index={1}>
-        <StepsCard steps={stepsToday} goal={stepGoal} activeKcal={metrics?.activeKcal ?? null} onPress={() => router.push('/edit/routine')} />
-        <YearlyGoalsCard summary={yearlyGoals} />
-      </M3Enter>
-
-      {!checkin ? (
+      {evening ? (
+        <M3Enter index={1}>
+          <M3Pressable style={styles.raceBanner} accessibilityRole="button"
+            onPress={() => {
+              if (!next?.id) return router.navigate('/train');
+              if (next.detail.kind === 'race') return router.push('/insights/race');
+              if (next.detail.kind === 'run') return router.push(`/run/${next.id}`);
+              if (next.detail.kind === 'bike') return router.push(`/ride/${next.id}`);
+              router.push(`/plan/${next.id}`);
+            }}>
+            <Text style={styles.raceTitle}>Tomorrow · {next ? next.status === 'planned' ? shortSessionTitle(next) : next.status : 'View plan'} ›</Text>
+            {next && next.targetMin > 0 && next.status === 'planned' ? <Text style={styles.raceSub}>{next.targetMin} min planned</Text> : null}
+          </M3Pressable>
+        </M3Enter>
+      ) : null}
+      {!checkin && promptCheckIn ? (
         <M3Expand>
           <M3Pressable
             accessibilityRole="button"
-            onPress={() => router.push('/log/checkin')}
+            onPress={() => setEditing(true)}
             haptic="tap"
             scaleTo={0.975}
             style={styles.checkinBanner}
@@ -288,7 +386,21 @@ export default function TodayTab() {
           </M3Pressable>
         </M3Expand>
       ) : null}
+      {evening ? nutrition : null}
+      {showRecovery ? (
+        <M3Enter index={1}>
+          <DoneToday activities={recorded} />
+          <RpePrompt />
+          <SectionHeader title="Recovery" />
+          <PagedStatCards pages={pages} />
+        </M3Enter>
+      ) : null}
+      {!checkin && !promptCheckIn ? <Button variant="secondary" label="Log check-in" onPress={() => setEditing(true)} /> : null}
 
+      {!showRecovery && !evening ? <M3Enter index={1}><PagedStatCards pages={pages} /></M3Enter> : null}
+      {!showRecovery ? <RpePrompt /> : null}
+      {!evening ? nutrition : null}
+      {!showRecovery && evening ? <PagedStatCards pages={pages} /> : null}
       {race ? (
         <M3Enter index={2}>
           <M3Pressable onPress={() => router.push('/insights/race')} haptic="tap" scaleTo={0.975} style={styles.raceBanner}>
@@ -299,86 +411,28 @@ export default function TodayTab() {
           </M3Pressable>
         </M3Enter>
       ) : null}
-
-      <M3Enter index={3}>
-        <SectionHeader title="Today's session" />
-        {session ? (
-          <SessionCard session={session} isToday onActions={() => router.push('/train')} />
-        ) : (
-          <Card>
-            <Body dim>Rest day.</Body>
-          </Card>
-        )}
-        {session && session.addOn && session.status === 'done' && !activityRows.some((a) => a.type === 'strength') ? (
-          <Button
-            variant="secondary"
-            label="Start the 10-min core add-on"
-            onPress={() => {
-              const { workoutId } = beginWorkout('strength_light', 'normal', null);
-              router.push(`/workout/${workoutId}`);
-            }}
-          />
-        ) : null}
-      </M3Enter>
-
       <M3Enter index={4}>
-        <DoneToday activities={activityRows} />
-        <RpePrompt />
+        <StepsCard steps={stepsToday} goal={stepGoal} activeKcal={metrics?.activeKcal ?? null} onPress={() => router.push('/edit/routine')} />
+        {yearlyGoals.items.length ? <Disclosure label="Yearly distance goals"><YearlyGoalsCard summary={yearlyGoals} /></Disclosure> : null}
+        <Disclosure label="Weekly agenda"><WeekList sessions={weekSessions} today={today} /></Disclosure>
+        <Disclosure label="Weight & step trends"><TrendsCard today={today} weighIns={weighIns} steps={stepHistory} stepGoal={stepGoal} /></Disclosure>
       </M3Enter>
-
-      <M3Enter index={5}>
-        <SectionHeader title="Food" action={{ label: 'Log', onPress: () => router.navigate('/food') }} />
-        {targets ? (
-          <StatPair
-            left={{
-              label: 'Calories',
-              value: Math.round(eaten.kcal).toLocaleString(),
-              unit: `/ ${Math.round(targets.kcal).toLocaleString()}`,
-              progress: targets.kcal > 0 ? eaten.kcal / targets.kcal : 0,
-              progressColor: eaten.kcal > targets.kcal ? colors.warning : colors.primary,
-              chip:
-                eaten.kcal > targets.kcal
-                  ? { label: `${Math.round(eaten.kcal - targets.kcal)} over`, tone: 'warning' }
-                  : { label: `${Math.round(targets.kcal - eaten.kcal).toLocaleString()} left` },
-              onPress: () => router.navigate('/food'),
-            }}
-            right={{
-              label: 'Protein',
-              value: String(Math.round(eaten.proteinG)),
-              unit: `/ ${Math.round(targets.proteinG)} g`,
-              progress: targets.proteinG > 0 ? eaten.proteinG / targets.proteinG : 0,
-              progressColor: eaten.proteinG >= targets.proteinG ? colors.success : colors.tertiary,
-              chip:
-                eaten.proteinG >= targets.proteinG
-                  ? { label: 'Target hit', tone: 'accent' }
-                  : { label: `${Math.round(targets.proteinG - eaten.proteinG)} g to go`, tone: 'tertiary' },
-              onPress: () => router.navigate('/food'),
-            }}
-          />
-        ) : (
-          <Card>
-            <Body dim>Targets appear once your profile is saved.</Body>
-          </Card>
-        )}
-      </M3Enter>
-
-      <M3Enter index={6}>
-        <TrendsCard today={today} weighIns={weighIns} steps={stepHistory} stepGoal={stepGoal} />
-      </M3Enter>
-
-      <M3Enter index={7}>
-        <WeekList sessions={weekSessions} today={today} />
-      </M3Enter>
+      {sheet}
+      <M3Sheet visible={editing} onClose={() => setEditing(false)}>
+        <CheckinForm key={today} sheet onSaved={() => setEditing(false)} />
+      </M3Sheet>
     </Screen>
   );
 }
 
 const styles = themedStyles(() => ({
+  context: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between', gap: space.xs, marginBottom: space.sm },
+  readiness: { flexDirection: 'row', gap: space.xs, alignItems: 'center', paddingHorizontal: 12, minHeight: 42, borderRadius: 24, backgroundColor: colors.secondaryContainer },
+  scoreLabel: { color: colors.onSecondaryContainer, fontSize: font.small, ...typeface('heading') },
   freshnessRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: -space.sm,
-    marginBottom: space.md,
+    flexShrink: 1,
   },
   freshnessPill: {
     flexDirection: 'row',
@@ -386,7 +440,7 @@ const styles = themedStyles(() => ({
     gap: 6,
     backgroundColor: colors.surfaceLow,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    minHeight: 42,
     borderRadius: radius.pill,
   },
   freshnessText: {

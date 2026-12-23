@@ -65,7 +65,7 @@ export const settings = sqliteTable('settings', {
   /** Which palette to paint: `system` follows the phone's light/dark setting. */
   themeMode: text('theme_mode', { enum: ['system', 'light', 'dark'] }).notNull().default('dark'),
   /** Curated Material You tonal color palette. */
-  themePalette: text('theme_palette', { enum: ['ocean', 'forest', 'terracotta', 'iris', 'graphite'] }).notNull().default('ocean'),
+  themePalette: text('theme_palette', { enum: ['ocean', 'forest', 'terracotta', 'iris', 'graphite', 'wallpaper'] }).notNull().default('ocean'),
   /** Curated display + body typography pairing. */
   fontPair: text('font_pair', { enum: ['system', 'expressive', 'editorial', 'athletic'] }).notNull().default('system'),
   /** Let the next A race reshape the weekly template (long ride / long run days). */

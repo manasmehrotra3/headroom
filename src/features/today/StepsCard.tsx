@@ -1,3 +1,4 @@
+import { MetricValue } from '@/ui/MetricValue';
 /**
  * Steps against the daily goal, always visible on Today.
  * Uses Material 3 Expressive's native animated WavyLinearProgress indicator.
@@ -41,7 +42,7 @@ export function StepsCard({
       </View>
 
       <View style={styles.valueRow}>
-        <Text style={styles.value}>{steps === null ? '—' : steps.toLocaleString()}</Text>
+        <MetricValue value={steps === null ? '—' : steps.toLocaleString()} style={styles.value}></MetricValue>
         <Chip
           label={steps === null ? 'Sync watch' : hit ? 'Goal hit' : `${(goal - steps).toLocaleString()} to go`}
           tone={hit ? 'accent' : 'neutral'}

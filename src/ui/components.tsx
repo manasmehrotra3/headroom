@@ -4,12 +4,14 @@
  * M3 Outlined inputs, full-pill buttons, tactile steppers with value pop, shape-morphing
  * filter chips, animated error/warning banners, and M3 1.5.0 segmented list rows.
  */
-import { Children, cloneElement, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react';
+import { useScrollToTop } from 'expo-router';
+import { createContext, useRef, Children, cloneElement, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
   RefreshControl,
   ScrollView,
+  StatusBar,
   Text,
   TextInput,
   View,
@@ -21,6 +23,8 @@ import Animated, {
   FadeIn,
   interpolateColor,
   useAnimatedStyle,
+  useAnimatedScrollHandler,
+  type SharedValue,
   useReducedMotion,
   useSharedValue,
   withSequence,
@@ -49,7 +53,11 @@ export const TAB_BAR_CLEARANCE = 124;
 /** The padding a Screen puts around its content. Non-scrolling screens apply it to their list. */
 export const SCREEN_PADDING = { padding: space.lg, paddingBottom: space.xxl } as const;
 
+export const HeaderOffset = createContext<SharedValue<number> | null>(null);
+const tabOffsets = new Map<string, number>();
+
 export function Screen({
+  scrollKey,
   children,
   footer,
   edges = ['top'],
@@ -59,6 +67,7 @@ export function Screen({
   onRefresh,
 }: {
   children: ReactNode;
+  scrollKey?: string;
   /** Pinned to the bottom, within thumb reach (e.g. a Next button). */
   footer?: ReactNode;
   edges?: Edge[];
@@ -68,16 +77,46 @@ export function Screen({
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
+  const ref = useRef<ScrollView>(null);
+  useScrollToTop(ref);
+  const offset = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    offset.value = Math.max(0, e.contentOffset.y);
+  });
+  const restore = useRef(scrollKey ? tabOffsets.get(scrollKey) ?? 0 : 0);
+  const viewport = useRef(0);
+  const content = useRef(0);
+  const resume = () => {
+    if (restore.current <= 0 || !viewport.current || content.current - viewport.current < restore.current - 2) return;
+    ref.current?.scrollTo({ y: restore.current, animated: false });
+    restore.current = 0;
+  };
+  const save = (y: number) => {
+    if (scrollKey && !restore.current) tabOffsets.set(scrollKey, Math.max(0, Math.round(y)));
+  };
   const ios = Platform.OS === 'ios';
+  // An Android tab mounted offscreen can initially report a zero top inset.
+  const androidTab = Platform.OS === 'android' && !!scrollKey;
   const liftForKeyboard = ios && Boolean(footer);
 
   return (
     <View style={styles.screen}>
       <GradientBackdrop />
-      <SafeAreaView style={{ flex: 1 }} edges={edges}>
+      <SafeAreaView
+        style={[{ flex: 1 }, androidTab && { paddingTop: StatusBar.currentHeight ?? 24 }]}
+        edges={androidTab ? { top: 'maximum' } : edges}
+      >
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={liftForKeyboard ? 'padding' : undefined} enabled={liftForKeyboard}>
           {scroll ? (
-            <ScrollView
+            <Animated.ScrollView
+              ref={ref}
+              onScroll={scrollKey ? onScroll : undefined}
+              scrollEventThrottle={16}
+              onLayout={(e) => { viewport.current = e.nativeEvent.layout.height; resume(); }}
+              onContentSizeChange={(_, h) => { content.current = h; resume(); }}
+              onScrollBeginDrag={() => { restore.current = 0; }}
+              onScrollEndDrag={(e) => save(e.nativeEvent.contentOffset.y)}
+              onMomentumScrollEnd={(e) => save(e.nativeEvent.contentOffset.y)}
               contentContainerStyle={[styles.screenContent, bottomInset && { paddingBottom: TAB_BAR_CLEARANCE }]}
               keyboardShouldPersistTaps="handled"
               automaticallyAdjustKeyboardInsets={ios && !liftForKeyboard}
@@ -94,8 +133,8 @@ export function Screen({
                 ) : undefined
               }
             >
-              {children}
-            </ScrollView>
+              <HeaderOffset.Provider value={offset}>{children}</HeaderOffset.Provider>
+            </Animated.ScrollView>
           ) : (
             <View style={{ flex: 1 }}>{children}</View>
           )}

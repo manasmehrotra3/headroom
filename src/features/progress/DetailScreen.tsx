@@ -1,3 +1,4 @@
+import { BadgeHeading } from '@/ui/SharedBadge';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
@@ -23,7 +24,9 @@ export function DetailScreen({ title, children }: { title: string; children: (da
       <Stack.Screen options={{ title }} />
       <Screen edges={['bottom']}>
         <M3Enter index={0} style={{ marginBottom: space.md }}>
-          <SegmentedControl options={PROGRESS_RANGES} value={range} onChange={setRange} />
+          <BadgeHeading name={title} link={'progress-' + title}>
+            <SegmentedControl options={PROGRESS_RANGES} value={range} onChange={setRange} />
+          </BadgeHeading>
         </M3Enter>
         <M3Enter index={1}>{children(data)}</M3Enter>
       </Screen>

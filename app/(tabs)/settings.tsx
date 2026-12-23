@@ -38,7 +38,7 @@ import {
   colors,
   font,
   FONT_PAIRS,
-  paletteLabel,
+  paletteLabel, wallpaperPreview,
   previewTypeface,
   radius,
   space,
@@ -82,12 +82,13 @@ export default function SettingsTab() {
     return set.map((item) => YEARLY_SPORT_META[item.sport].short).join(' · ');
   })();
 
+  const dynamic = wallpaperPreview(scheme);
   const updateAppearance = (patch: Partial<{ themeMode: ThemeMode; themePalette: ThemePalette; fontPair: FontPair }>) => {
     db.update(settings).set(patch).where(eq(settings.id, 1)).run();
   };
 
   return (
-    <Screen bottomInset>
+    <Screen scrollKey="settings" bottomInset>
       <TabHeader title="Settings" subtitle={`Material You ${paletteLabel(activePalette)} · All data stays on this phone.`} showSettings={false} />
 
       <M3Enter index={0}>
@@ -143,8 +144,20 @@ export default function SettingsTab() {
             size="large"
           />
 
-          <Text style={[styles.subLabel, { marginTop: space.sm }]}>Curated palette</Text>
+          <Text style={[styles.subLabel, { marginTop: space.sm }]}>Color palette</Text>
           <View style={styles.paletteGrid}>
+            {dynamic ? (
+              <M3Pressable accessibilityRole="button" accessibilityState={{ selected: activePalette === 'wallpaper' }}
+                onPress={() => updateAppearance({ themePalette: 'wallpaper' })} haptic="select"
+                style={[styles.paletteCard, activePalette === 'wallpaper' && styles.paletteCardOn]}>
+                <View style={styles.swatchRow}>
+                  {dynamic.map((backgroundColor, i) => <View key={i} style={[styles.swatchDot, { backgroundColor, marginLeft: i ? -6 : 0 }]} />)}
+                  {activePalette === 'wallpaper' ? <CheckIcon size={20} color={colors.onPrimaryContainer} /> : null}
+                </View>
+                <Text style={styles.paletteName}>Wallpaper</Text>
+                <Text style={styles.paletteDesc}>Follow Android system colors</Text>
+              </M3Pressable>
+            ) : null}
             {THEME_PALETTES.map((p) => {
               const selected = activePalette === p.id;
               const [bg, pri, ter] = scheme === 'light' ? p.preview.light : p.preview.dark;

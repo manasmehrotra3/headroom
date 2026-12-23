@@ -6,9 +6,10 @@
 import { eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { HeaderOffset } from '@/ui/components';
+import { useContext, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
 import { db } from '@/db/client';
 import { profile } from '@/db/schema';
@@ -32,8 +33,14 @@ export function TabHeader({
   /** What the calendar button opens. Defaults to this week's training plan. */
   calendar?: { label: string; onPress: () => void };
 }) {
+  const offset = useContext(HeaderOffset);
+  const reduced = useReducedMotion();
+  const collapse = useAnimatedStyle(() => {
+    const t = reduced || !offset ? 0 : Math.min(1, offset.value / 76);
+    return { transform: [{ translateY: -12 * t }, { scale: 1 - 0.1 * t }], opacity: 1 - t };
+  });
   return (
-    <Animated.View entering={FadeIn.duration(220)} style={styles.row}>
+    <Animated.View entering={FadeIn.duration(220)} style={[styles.row, collapse]}>
       <View style={styles.left}>{greeting ? <GreetingBlock /> : <TitleBlock title={title ?? ''} subtitle={subtitle} />}</View>
       <View style={styles.actions}>
         <RoundButton label={calendar?.label ?? "This week's plan"} onPress={calendar?.onPress ?? (() => router.navigate('/train'))}>

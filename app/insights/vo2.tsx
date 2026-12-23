@@ -1,3 +1,4 @@
+import { BadgeHeading } from '@/ui/SharedBadge';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -36,7 +37,9 @@ export default function Vo2Insight() {
       <Stack.Screen options={{ title: 'VO2 max' }} />
       <Screen edges={['bottom']}>
         <M3Enter index={0}>
-          <SegmentedControl options={[{ id: '90', label: '90 days' }, { id: 'YTD', label: 'YTD' }]} value={range} onChange={setRange} />
+          <BadgeHeading name={'VO2 max'} link={'progress-' + 'VO2 max'}>
+            <SegmentedControl options={[{ id: '90', label: '90 days' }, { id: 'YTD', label: 'YTD' }]} value={range} onChange={setRange} />
+          </BadgeHeading>
           <View style={styles.heroCard}>
             <ScallopBadge
               label={summary.latest ? summary.latest.vo2Max.toFixed(1) : '—'}

@@ -124,7 +124,7 @@ export default function FoodTab() {
       : `${formatShortDate(selectedDate)} · ${dayType} day`;
 
   return (
-    <Screen bottomInset>
+    <Screen scrollKey="food" bottomInset>
       <TabHeader
         title="Food"
         calendar={{ label: 'Past days', onPress: () => router.push('/food/history') }}

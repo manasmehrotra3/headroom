@@ -1,3 +1,5 @@
+import { MetricValue } from '@/ui/MetricValue';
+import { Badge, useBadgeLink } from '@/ui/SharedBadge';
 import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
@@ -26,15 +28,16 @@ export function ProgressTile({
   /** The sparkline. */
   children: ReactNode;
 }) {
+  const { ref, navigate } = useBadgeLink('progress-' + label, onPress);
   return (
-    <M3Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value} ${unit ?? ''}, ${change}`} onPress={onPress} style={styles.tile}>
-      <Text style={styles.label} numberOfLines={1}>
-        {label}
-      </Text>
-      <Text style={styles.value} numberOfLines={1} adjustsFontSizeToFit>
-        {value}
+    <M3Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value} ${unit ?? ''}, ${change}`} onPress={navigate} style={styles.tile}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+        <View ref={ref} collapsable={false}><Badge name={label} size={26} /></View>
+        <Text style={[styles.label, { flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
+      </View>
+      <MetricValue value={value} style={styles.value} numberOfLines={1} adjustsFontSizeToFit>
         {unit ? <Text style={styles.unit}> {unit}</Text> : null}
-      </Text>
+      </MetricValue>
       <View style={styles.spark}>{children}</View>
       <Text style={[styles.change, { color: statusColor(status) }]} numberOfLines={1}>
         {change}

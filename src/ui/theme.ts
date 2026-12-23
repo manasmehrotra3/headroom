@@ -15,7 +15,7 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 /** The scheme actually being painted. */
 export type ColorScheme = 'light' | 'dark';
 /** Curated Material You color palettes. */
-export type ThemePalette = 'ocean' | 'forest' | 'terracotta' | 'iris' | 'graphite';
+export type ThemePalette = 'ocean' | 'forest' | 'terracotta' | 'iris' | 'graphite' | 'wallpaper';
 /** Curated display + body typography combinations. */
 export type FontPair = 'system' | 'expressive' | 'editorial' | 'athletic';
 /** Semantic typography roles mapped to either system weights or loaded Google Font families. */
@@ -134,7 +134,7 @@ const LIGHT_SHARED = {
   trackOnContainer: 'rgba(0, 0, 0, 0.12)',
 } as const;
 
-const PALETTES: Record<ThemePalette, PaletteBundle> = {
+const PALETTES: Record<Exclude<ThemePalette, 'wallpaper'>, PaletteBundle> = {
   ocean: {
     dark: {
       ...DARK_SHARED,
@@ -521,6 +521,46 @@ const PALETTES: Record<ThemePalette, PaletteBundle> = {
   },
 };
 
+let wallpaper: PaletteBundle | undefined;
+let wallpaperKey = '';
+
+/** System accent groups in Android tone order 100, 200, 600, 700, 800, 900. */
+export function setSystemColors(tones?: string[] | null): boolean {
+  if (!tones || tones.length !== 18 || !tones.every((tone) => /^#[a-f0-9]{6}$/i.test(tone))) return false;
+  const key = tones.join('');
+  if (wallpaperKey === key) return false;
+  wallpaperKey = key;
+  const makePalette = (dark: boolean): Palette => {
+    const base = dark ? PALETTES.graphite.dark : PALETTES.graphite.light;
+    const accent = (offset: number) => dark
+      ? [tones[offset + 1], tones[offset + 4], tones[offset + 3], tones[offset]]
+      : [tones[offset + 2], '#FFFFFF', tones[offset], tones[offset + 5]];
+    const [primary, onPrimary, primaryContainer, onPrimaryContainer] = accent(0);
+    const [secondary, onSecondary, secondaryContainer, onSecondaryContainer] = accent(6);
+    const [tertiary, onTertiary, tertiaryContainer, onTertiaryContainer] = accent(12);
+    return {
+      ...base, primary, onPrimary, primaryContainer, onPrimaryContainer,
+      secondary, onSecondary, secondaryContainer, onSecondaryContainer,
+      tertiary, onTertiary, tertiaryContainer, onTertiaryContainer, info: tertiary,
+      accent: primary, accentText: onPrimary, accentSoft: primaryContainer, accentDim: primary,
+    };
+  };
+  const dark = makePalette(true);
+  const light = makePalette(false);
+  wallpaper = {
+    dark, light,
+    darkGradient: { ...PALETTES.graphite.darkGradient, glow: dark.primaryContainer },
+    lightGradient: { ...PALETTES.graphite.lightGradient, glow: light.primaryContainer },
+  };
+  if (activePalette === 'wallpaper') applyPalette();
+  return true;
+}
+
+export function wallpaperPreview(mode: ColorScheme) {
+  const p = wallpaper?.[mode];
+  return p ? [p.background, p.primary, p.tertiary] as const : null;
+}
+
 export const THEME_PALETTES: readonly {
   id: ThemePalette;
   label: string;
@@ -673,7 +713,7 @@ export function fontPair(): FontPair {
 
 /** Composite remount key so switching scheme, palette or typography repaints every screen. */
 export function themeKey(): string {
-  return `${scheme}:${activePalette}:${activeFontPair}`;
+  return `${scheme}:${activePalette}:${activeFontPair}` + (activePalette === 'wallpaper' ? wallpaperKey : '');
 }
 
 /** Typography style for the current font pairing. Omits fontWeight when a named font file is active. */
@@ -688,13 +728,15 @@ export function previewTypeface(pair: FontPair, role: TypeRole): FontStyleSpec {
 
 /** Human-readable name of the active palette, e.g. "Ocean" or "Forest". */
 export function paletteLabel(id: ThemePalette = activePalette): string {
+  if (id === 'wallpaper') return wallpaper ? 'Wallpaper' : 'Ocean';
   return THEME_PALETTES.find((p) => p.id === id)?.label ?? 'Ocean';
 }
 
 /** Applies scheme, palette, and font pairing atomically. */
 export function setTheme(next: { scheme?: ColorScheme; palette?: ThemePalette; fontPair?: FontPair }): void {
   const nextScheme = next.scheme ?? scheme;
-  const nextPalette = next.palette && next.palette in PALETTES ? next.palette : activePalette;
+  const nextPalette = next.palette === 'wallpaper' ? (wallpaper ? 'wallpaper' : 'ocean')
+    : next.palette && next.palette in PALETTES ? next.palette : activePalette;
   const nextFont = next.fontPair && next.fontPair in FONT_SPECS ? next.fontPair : activeFontPair;
   if (nextScheme === scheme && nextPalette === activePalette && nextFont === activeFontPair) return;
 
@@ -702,7 +744,11 @@ export function setTheme(next: { scheme?: ColorScheme; palette?: ThemePalette; f
   activePalette = nextPalette;
   activeFontPair = nextFont;
 
-  const bundle = PALETTES[activePalette];
+  applyPalette();
+}
+
+function applyPalette() {
+  const bundle = activePalette === 'wallpaper' ? wallpaper ?? PALETTES.ocean : PALETTES[activePalette];
   Object.assign(colors, scheme === 'light' ? bundle.light : bundle.dark);
   Object.assign(gradient, scheme === 'light' ? bundle.lightGradient : bundle.darkGradient);
   Object.assign(elevation, scheme === 'light' ? lightElevation : darkElevation);

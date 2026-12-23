@@ -20,6 +20,7 @@ import { db } from '@/db/client';
 import migrations from '@/db/migrations/migrations';
 import { ensureDefaults } from '@/db/repos/setup';
 import { settings } from '@/db/schema';
+import { refreshSystemPalette } from '@/ui/systemPalette';
 import { onAppForeground, onAppStart } from '@/sync/appStart';
 import { publishTodayWidget, watchTodayWidget } from '@/sync/widget';
 import { CelebrationHost } from '@/ui/CelebrationHost';
@@ -44,6 +45,7 @@ import '@/sync/backgroundTask';
  * Paints the very first frame (the migration spinner, before live queries run) in the stored
  * scheme, palette and font pair so there is no flash on cold start.
  */
+refreshSystemPalette();
 try {
   const stored = db
     .select({
@@ -101,6 +103,13 @@ function usePaintedTheme(
   pair: FontPair | null,
 ): string {
   const phone = useColorScheme();
+  const [, repaint] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && refreshSystemPalette()) repaint((v) => v + 1);
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (mode) Appearance.setColorScheme(mode === 'system' ? 'unspecified' : mode);
@@ -206,15 +215,15 @@ function App() {
           <Stack.Screen name="edit" />
           <Stack.Screen name="exercises" />
           <Stack.Screen name="workout/[id]" options={{ animation: 'slide_from_bottom' }} />
-          <Stack.Screen name="plan" />
+          <Stack.Screen name="plan" options={{ animation: 'fade', animationDuration: 180 }} />
           <Stack.Screen name="today-plan" />
-          <Stack.Screen name="run" />
-          <Stack.Screen name="ride" />
+          <Stack.Screen name="run" options={{ animation: 'fade', animationDuration: 180 }} />
+          <Stack.Screen name="ride" options={{ animation: 'fade', animationDuration: 180 }} />
           <Stack.Screen name="activity" />
           <Stack.Screen name="log" options={{ animation: 'slide_from_bottom' }} />
           <Stack.Screen name="insights" />
           <Stack.Screen name="food" />
-          <Stack.Screen name="progress" />
+          <Stack.Screen name="progress" options={{ animation: 'fade', animationDuration: 180 }} />
         </Stack.Protected>
         <Stack.Protected guard={!onboarded}>
           <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />

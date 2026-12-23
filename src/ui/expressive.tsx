@@ -24,6 +24,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { ExpandIcon } from './icons';
 import {
   EXPRESSIVE_FAST_SPRING,
   EXPRESSIVE_GENTLE_SPRING,
@@ -365,7 +366,7 @@ export function ConnectedButtonGroup<T extends string>({
   fullWidth,
   warnIds,
 }: {
-  options: readonly { id: T; label: string }[];
+  options: readonly { id: T; label: string; dropdown?: boolean }[];
   value: T | null;
   onChange: (id: T) => void;
   size?: 'compact' | 'large';
@@ -379,6 +380,7 @@ export function ConnectedButtonGroup<T extends string>({
         <ConnectedSegment
           key={opt.id}
           label={opt.label}
+          dropdown={opt.dropdown}
           selected={opt.id === value}
           isFirst={idx === 0}
           isLast={idx === options.length - 1}
@@ -394,6 +396,7 @@ export function ConnectedButtonGroup<T extends string>({
 
 function ConnectedSegment({
   label,
+  dropdown,
   selected,
   isFirst,
   isLast,
@@ -403,6 +406,7 @@ function ConnectedSegment({
   onPress,
 }: {
   label: string;
+  dropdown?: boolean;
   selected: boolean;
   isFirst: boolean;
   isLast: boolean;
@@ -444,11 +448,12 @@ function ConnectedSegment({
       onPress={onPress}
       haptic="select"
       scaleTo={0.94}
-      style={[stretch && { flex: 1 }]}
+      style={stretch && { flex: 1, flexBasis: dropdown ? 16 : 0 }}
     >
       <Animated.View
         style={[
           styles.connectedSegment,
+          dropdown && { flexDirection: 'row', gap: 2 },
           isLarge ? styles.connectedLarge : styles.connectedCompact,
           stretch && !isLarge && { paddingHorizontal: 2, minHeight: 44 },
           warn && !selected && { borderWidth: 1, borderColor: colors.warning },
@@ -458,12 +463,16 @@ function ConnectedSegment({
         <Text
           style={[
             isLarge ? styles.connectedTextLarge : styles.connectedTextCompact,
+            dropdown && { flexShrink: 1 },
             selected ? { color: colors.onPrimary, ...typeface('bodyBold') } : { color: colors.onSurfaceVariant },
           ]}
           numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.78}
         >
           {label}
         </Text>
+        {dropdown && <ExpandIcon size={14} color={selected ? colors.onPrimary : colors.onSurfaceVariant} />}
       </Animated.View>
     </M3Pressable>
   );

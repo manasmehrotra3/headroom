@@ -6,7 +6,8 @@ import { FlatList, ScrollView, Text, View, useWindowDimensions } from 'react-nat
 
 import { db } from '@/db/client';
 import { activities, ACTIVITY_TYPES, type ActivityType } from '@/db/schema';
-import { addDays, startOfYear, todayKey } from '@/domain/dates';
+import { todayKey } from '@/domain/dates';
+import { historyStart, isProgressRange, PROGRESS_RANGES, type HistoryRange } from '@/domain/progress';
 import { paceAtSimilarHr, typicalRunHr } from '@/domain/review';
 import { formatDuration, formatPace, METERS_PER_MILE, metersToMiles, paceSecPerMile } from '@/domain/units';
 import { Body, Card, Screen, SCREEN_PADDING, SectionLabel } from '@/ui/components';
@@ -17,13 +18,10 @@ import { M3Enter, M3Pressable, M3Sheet } from '@/ui/motion';
 import { ScrubChart } from '@/ui/progressCharts';
 import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
-const RANGES = [
-  { id: '42', label: '6W' },
-  { id: '90', label: '3M' },
-  { id: '182', label: '6M' },
-  { id: '365', label: '1Y' },
-  { id: 'YTD', label: 'YTD' },
-  { id: 'all', label: 'All' },
+const EXTRA_RANGES = [
+  { id: '6W', label: '6 weeks' },
+  { id: '3M', label: '3 months' },
+  { id: 'all', label: 'All time' },
 ] as const;
 
 const labels: Record<ActivityType, string> = {
@@ -53,10 +51,10 @@ export default function WorkoutHistory() {
   const [selecting, setSelecting] = useState(false);
   const { height } = useWindowDimensions();
   const SportIcon = categoryIcon(sport);
-  const [range, setRange] = useState<(typeof RANGES)[number]['id']>(
-    params.range === 'YTD' ? 'YTD' : params.range === '1Y' ? '365' : params.range === '6M' ? '182' : '90',
-  );
-  const from = range === 'YTD' ? startOfYear(today) : range === 'all' ? '0001-01-01' : addDays(today, 1 - Number(range));
+  const [range, setRange] = useState<HistoryRange>(isProgressRange(params.range) ? params.range : '3M');
+  const [moreRanges, setMoreRanges] = useState(false);
+  const extra = isProgressRange(range) ? 'More' : range === 'all' ? 'All' : range;
+  const from = historyStart(range, today);
   // Fetch only summary fields, even when browsing years of FIT recordings.
   const { data: history } = useLiveQuery(db.select({
     id: activities.id, date: activities.date, type: activities.type, title: activities.title, durationSec: activities.durationSec,
@@ -161,7 +159,12 @@ export default function WorkoutHistory() {
                   </M3Enter>
                   <View style={styles.expand}><ExpandIcon size={21} color={colors.onPrimaryContainer} /></View>
                 </M3Pressable>
-                <ConnectedButtonGroup options={RANGES} value={range} onChange={setRange} size="compact" fullWidth />
+                <ConnectedButtonGroup
+                  options={[...PROGRESS_RANGES, { id: 'more', label: extra, dropdown: true }]}
+                  value={isProgressRange(range) ? range : 'more'}
+                  onChange={(id) => isProgressRange(id) ? setRange(id) : setMoreRanges(true)}
+                  size="compact" fullWidth
+                />
               </M3Enter>
 
               <M3Enter key={sport + range} index={1}>
@@ -212,6 +215,17 @@ export default function WorkoutHistory() {
           }
         />
       </Screen>
+      <M3Sheet visible={moreRanges} onClose={() => setMoreRanges(false)}>
+        <Text style={styles.sheetTitle}>More date ranges</Text>
+        {EXTRA_RANGES.map(({ id, label }) => (
+          <M3Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: range === id }}
+            style={[styles.selector, range !== id && { backgroundColor: colors.surfaceHigh }]}
+            onPress={() => { setRange(id); setMoreRanges(false); }} haptic="select">
+            <Text style={[styles.optionName, range === id && { color: colors.onPrimaryContainer }]}>{label}</Text>
+            {range === id ? <CheckIcon color={colors.onPrimaryContainer} size={20} /> : null}
+          </M3Pressable>
+        ))}
+      </M3Sheet>
       <M3Sheet visible={selecting} onClose={() => setSelecting(false)}>
         <Text style={styles.sheetTitle}>Workout type</Text>
         <ScrollView style={{ maxHeight: height * 0.62 }} contentContainerStyle={{ gap: space.sm }}>

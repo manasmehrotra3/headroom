@@ -36,7 +36,7 @@ export default function ProgressTab() {
   const data = useProgress(range, today);
 
   return (
-    <Screen bottomInset>
+    <Screen scrollKey="progress" bottomInset>
       <TabHeader
         title="Progress"
         calendar={{ label: 'Training calendar', onPress: () => router.push({ pathname: '/progress/calendar', params: { range } }) }}
@@ -47,7 +47,19 @@ export default function ProgressTab() {
       </View>
 
       <M3Enter index={0}>
-        <Banner data={data} />
+        <SectionLabel>Weekly review</SectionLabel>
+        <View style={{ gap: space.lg }}>
+          {saved ? (
+            <Card style={{ marginBottom: 0 }}>
+              <Body>{saved.observation}</Body>
+              <Body dim>{saved.focus}</Body>
+              <Button label={'Review · ' + formatMonthDay(saved.end)} onPress={() => router.push({ pathname: '/progress/review', params: { scheduled: 'yes' } })} />
+            </Card>
+          ) : (
+            <Button variant="secondary" label="Review the past seven days" onPress={() => router.push('/progress/review')} />
+          )}
+          <Banner data={data} />
+        </View>
       </M3Enter>
       <M3Enter index={1}>
         <TrainingChart data={data} />
@@ -68,18 +80,9 @@ export default function ProgressTab() {
         <Milestones ytd={range === 'YTD'} />
       </M3Enter>
 
-      <M3Enter index={5} layout>
-        <SectionLabel>Weekly review</SectionLabel>
-        {saved ? <Card>
-          <Body>{saved.observation}</Body>
-          <Body dim>{saved.focus}</Body>
-          <Button label={'Review · ' + formatMonthDay(saved.end)} onPress={() => router.push({ pathname: '/progress/review', params: { scheduled: 'yes' } })} />
-        </Card> : null}
-        <Button variant="secondary" label="Review the past seven days" onPress={() => router.push('/progress/review')} />
-      </M3Enter>
-
       <SectionLabel>More</SectionLabel>
       <RowGroup>
+        {saved ? <RowLink label="Review the past seven days" onPress={() => router.push('/progress/review')} /> : null}
         <RowLink label="Training calendar" onPress={() => router.push({ pathname: '/progress/calendar', params: { range } })} />
         <RowLink label="Race predictor" onPress={() => router.push('/progress/predictor')} />
         <RowLink label="Log a weigh-in" onPress={() => router.push('/progress/weight')} />

@@ -5,6 +5,7 @@ import {
   fontPair,
   gradient,
   setColorScheme,
+  setSystemColors, wallpaperPreview,
   setTheme,
   THEME_PALETTES,
   themeKey,
@@ -109,5 +110,31 @@ describe('themedStyles', () => {
     setColorScheme('light');
     styles.row;
     expect(built).toBe(2);
+  });
+});
+
+describe('Wallpaper palette', () => {
+  it('rejects incomplete palettes and uses Ocean on unsupported devices', () => {
+    expect(setSystemColors(['#ff0000'])).toBe(false);
+    expect(wallpaperPreview('dark')).toBeNull();
+    setTheme({ palette: 'wallpaper' });
+    expect(themePalette()).toBe('ocean');
+  });
+
+  it('uses distinct light and dark tones and refreshes only when changed', () => {
+    const tones = Array.from({ length: 18 }, (_, i) => '#' + String(i).padStart(6, '0'));
+    expect(setSystemColors(tones)).toBe(true);
+    expect(setSystemColors(tones)).toBe(false);
+    setTheme({ palette: 'wallpaper', scheme: 'dark' });
+    expect(colors.primary).toBe(tones[1]);
+    expect(colors.onPrimary).toBe(tones[4]);
+    setColorScheme('light');
+    expect(colors.tertiary).toBe(tones[14]);
+    expect(gradient.bottom).toBe(colors.background);
+    const key = themeKey();
+    tones[2] = '#AABBCC';
+    expect(setSystemColors(tones)).toBe(true);
+    expect(themeKey()).not.toBe(key);
+    expect(colors.primary).toBe('#AABBCC');
   });
 });

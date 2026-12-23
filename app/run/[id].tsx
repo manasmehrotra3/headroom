@@ -1,3 +1,4 @@
+import { BadgeHeading } from '@/ui/SharedBadge';
 import { eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -73,7 +74,9 @@ export default function RunScreen() {
       <Stack.Screen options={{ title: plan.title }} />
       <Screen edges={['bottom']}>
         <M3Enter index={0}>
-          <Title subtitle={`${formatLongDate(session.date)} · ${plan.totalMin} min · ≈${plan.estimatedMiles.toFixed(1)} mi`}>{plan.title}</Title>
+          <BadgeHeading link={'session-' + sessionId} name={'run'}>
+            <Title subtitle={`${formatLongDate(session.date)} · ${plan.totalMin} min · ≈${plan.estimatedMiles.toFixed(1)} mi`}>{plan.title}</Title>
+          </BadgeHeading>
           {session.reason ? (
             <Card tone="low">
               <Body dim>{session.reason}</Body>

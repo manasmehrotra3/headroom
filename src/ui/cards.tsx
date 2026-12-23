@@ -1,3 +1,4 @@
+import { MetricValue } from '@/ui/MetricValue';
 /**
  * Material 3 Expressive dashboard kit:
  * - Tonal StatCards (with optional ScallopBadge hero and animated micro-progress bars)
@@ -182,14 +183,13 @@ export function StatCard({
           />
         </View>
       ) : (
-        <Text
+        <MetricValue value={value}
           style={[styles.statValue, valueColor ? { color: valueColor } : null]}
           numberOfLines={1}
           adjustsFontSizeToFit
         >
-          {value}
           {unit ? <Text style={styles.statUnit}> {unit}</Text> : null}
-        </Text>
+        </MetricValue>
       )}
 
       {progress !== undefined ? (
@@ -271,7 +271,7 @@ export function SegmentedControl<T extends string>({
   value: T;
   onChange: (id: T) => void;
 }) {
-  return <ConnectedButtonGroup options={options} value={value} onChange={onChange} size="compact" />;
+  return <ConnectedButtonGroup options={options} value={value} onChange={onChange} size="compact" fullWidth={options.length >= 5} />;
 }
 
 /** Section heading with an optional tonal pill action on the right. */

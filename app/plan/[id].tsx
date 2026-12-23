@@ -1,3 +1,4 @@
+import { BadgeHeading } from '@/ui/SharedBadge';
 import { and, eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
@@ -95,7 +96,9 @@ export default function PlanDayScreen() {
       <Stack.Screen options={{ title: heading }} />
       <Screen edges={['bottom']}>
         <M3Enter index={0}>
-          <Title subtitle={subtitle}>{heading}</Title>
+          <BadgeHeading link={'session-' + sessionId} name={detail.kind}>
+            <Title subtitle={subtitle}>{heading}</Title>
+          </BadgeHeading>
           {row.status !== 'planned' ? (
             <View style={{ marginBottom: space.sm }}>
               <Chip label={STATUS_NOTE[row.status] ?? row.status} tone={row.status === 'done' ? 'accent' : 'neutral'} />

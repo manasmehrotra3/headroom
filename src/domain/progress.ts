@@ -36,6 +36,15 @@ export function isProgressRange(value: unknown): value is ProgressRange {
   return PROGRESS_RANGES.some((r) => r.id === value);
 }
 
+export type HistoryRange = ProgressRange | '6W' | '3M' | 'all';
+
+export function historyStart(range: HistoryRange, today: DateKey): DateKey {
+  if (range === 'all') return '0001-01-01';
+  if (range === '6W') return addDays(today, -41);
+  if (range === '3M') return addDays(today, -89);
+  return progressWindow(range, today).from;
+}
+
 /** Both ends included. */
 export interface Period {
   from: DateKey;
