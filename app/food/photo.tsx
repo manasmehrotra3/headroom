@@ -4,13 +4,16 @@ import { useCallback, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 
 import { TUNABLES } from '@/config/tunables';
-import { getFood, logPhotoItem, per100, photoCatalogFoods } from '@/db/repos/nutritionRepo';
+import { createMealCombo, getFood, logPhotoItem, per100, photoCatalogFoods, type MealComboItemInput } from '@/db/repos/nutritionRepo';
 import { todayKey } from '@/domain/dates';
+import { suggestComboName } from '@/domain/nutrition/combo';
 import { aiFoodId, catalogText, itemMacros, reviewTotals, toReviewItems, type ReviewItem } from '@/domain/nutrition/photoEstimate';
 import { LOG_SLOT_LABELS, LOG_SLOTS, type LogSlot } from '@/domain/nutrition/types';
 import { estimateMealPhoto, hasFoodAiKey } from '@/services/foodPhotoAi';
 import { Body, Button, Card, Chips, Field, Screen, SectionLabel, Stepper } from '@/ui/components';
-import { colors, font, radius, space } from '@/ui/theme';
+import { CheckIcon } from '@/ui/icons';
+import { M3Checkmark, M3Expand, M3Pressable, hapticSuccess } from '@/ui/motion';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const SLOT_OPTIONS = LOG_SLOTS.map((id) => ({ id, label: LOG_SLOT_LABELS[id] }));
 const CONFIDENCE_LABEL = { high: 'sure', medium: 'fairly sure', low: 'a guess' } as const;
@@ -36,6 +39,8 @@ export default function PhotoEstimateScreen() {
   const [status, setStatus] = useState('');
   const [note, setNote] = useState('');
   const [items, setItems] = useState<ReviewItem[] | null>(null);
+  const [saveAsCombo, setSaveAsCombo] = useState(false);
+  const [comboName, setComboName] = useState('');
 
   // Re-checked on focus, so coming back from Settings after adding a key just works.
   useFocusEffect(
@@ -84,6 +89,8 @@ export default function PhotoEstimateScreen() {
       if (ownFood && rows.length === 1) rows = [{ ...rows[0], name }];
       setItems(rows);
       setNote(result.note);
+      setSaveAsCombo(false);
+      setComboName(suggestComboName(rows.map((r) => r.name)));
       setStatus(rows.length ? '' : ownFood ? 'Claude could not estimate this food. Try adding a note or a photo.' : 'No food found in this photo.');
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error));
@@ -96,9 +103,27 @@ export default function PhotoEstimateScreen() {
 
   const logAll = () => {
     const chosen = items?.filter((i) => i.include) ?? [];
+    const comboItems: MealComboItemInput[] = [];
     for (const i of chosen) {
-      logPhotoItem({ date, slot, catalogId: i.catalogId, newFoodId: aiFoodId(i.name), name: i.name, portion: i.portion, grams: i.grams, per100: i.per100 });
+      const food = logPhotoItem({ date, slot, catalogId: i.catalogId, newFoodId: aiFoodId(i.name), name: i.name, portion: i.portion, grams: i.grams, per100: i.per100 });
+      if (food) {
+        comboItems.push({
+          foodId: food.id,
+          foodName: food.name,
+          servingLabel: i.portion,
+          quantity: 1,
+          grams: i.grams,
+        });
+      }
     }
+    if (!ownFood && saveAsCombo && comboItems.length > 0) {
+      createMealCombo({
+        name: comboName.trim() || suggestComboName(comboItems.map((c) => c.foodName)),
+        defaultSlot: slot,
+        items: comboItems,
+      });
+    }
+    hapticSuccess();
     router.back();
   };
 
@@ -186,9 +211,55 @@ export default function PhotoEstimateScreen() {
 
             <SectionLabel>Log to</SectionLabel>
             <Chips options={SLOT_OPTIONS} selected={[slot]} onToggle={setSlot} />
+
+            {!ownFood && chosenCount > 0 ? (
+              <Card tone="low" style={{ marginTop: space.md }}>
+                <M3Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: saveAsCombo }}
+                  onPress={() => {
+                    setSaveAsCombo((v) => {
+                      const next = !v;
+                      if (next && !comboName.trim()) {
+                        setComboName(suggestComboName(items.filter((i) => i.include).map((i) => i.name)));
+                      }
+                      return next;
+                    });
+                  }}
+                  haptic="select"
+                  scaleTo={0.98}
+                  style={styles.comboToggle}
+                >
+                  <View style={[styles.comboCheck, saveAsCombo && styles.comboCheckOn]}>
+                    <M3Checkmark visible={saveAsCombo}>
+                      <CheckIcon color={colors.onPrimary} size={14} />
+                    </M3Checkmark>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.comboToggleTitle}>Save plate as reusable combo</Text>
+                    <Text style={styles.comboToggleSub}>Re-log this meal in 1 tap next time without calling Claude.</Text>
+                  </View>
+                </M3Pressable>
+                {saveAsCombo ? (
+                  <M3Expand>
+                    <Field
+                      label="Combo name"
+                      value={comboName}
+                      onChangeText={setComboName}
+                      placeholder="e.g. Weekday lunch thali"
+                    />
+                  </M3Expand>
+                ) : null}
+              </Card>
+            ) : null}
+
             <View style={{ height: space.md }} />
             <Button
-              label={`Log ${chosenCount} item${chosenCount === 1 ? '' : 's'} · ${Math.round(totals.kcal)} kcal · ${Math.round(totals.proteinG)}g P`}
+              label={
+                !ownFood && saveAsCombo
+                  ? `Log & save combo · ${Math.round(totals.kcal)} kcal · ${Math.round(totals.proteinG)}g P`
+                  : `Log ${chosenCount} item${chosenCount === 1 ? '' : 's'} · ${Math.round(totals.kcal)} kcal · ${Math.round(totals.proteinG)}g P`
+              }
               onPress={logAll}
               disabled={chosenCount === 0}
             />
@@ -198,3 +269,26 @@ export default function PhotoEstimateScreen() {
     </>
   );
 }
+
+const styles = themedStyles(() => ({
+  comboToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  comboCheck: {
+    width: 24,
+    height: 24,
+    borderRadius: 99,
+    borderWidth: 2,
+    borderColor: colors.outline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  comboCheckOn: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  comboToggleTitle: { color: colors.onSurface, fontSize: font.body, ...typeface('bodyBold') },
+  comboToggleSub: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body'), marginTop: 2 },
+}));

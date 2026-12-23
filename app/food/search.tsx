@@ -1,36 +1,66 @@
 import { useQuery } from '@tanstack/react-query';
+import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 
-import { addFood, copyYesterday, favoriteFoods, getFood, logFood, recentFoods, searchFoods, type FoodRow } from '@/db/repos/nutritionRepo';
+import { db } from '@/db/client';
+import {
+  addFood,
+  copyYesterday,
+  favoriteFoods,
+  getFood,
+  listMealCombos,
+  logFood,
+  logMealCombo,
+  recentFoods,
+  searchFoods,
+  type FoodRow,
+  type MealComboWithItems,
+} from '@/db/repos/nutritionRepo';
+import { mealComboItems, mealCombos } from '@/db/schema';
+import { useDbValue } from '@/db/useDbValue';
 import type { LogSlot } from '@/domain/nutrition/types';
 import { LOG_SLOT_LABELS } from '@/domain/nutrition/types';
 import { todayKey } from '@/domain/dates';
+import { ComboLogSheet } from '@/features/food/ComboLogSheet';
 import { PortionSheet } from '@/features/food/PortionSheet';
 import { hasUsdaKey, searchOpenFoodFactsIndia, searchUsda, type LookupResult } from '@/services/foodLookup';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
-import { ConnectedButtonGroup } from '@/ui/expressive';
-import { M3Enter } from '@/ui/motion';
-import { colors, font, radius, space } from '@/ui/theme';
+import { ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
+import { M3Enter, M3Pressable, hapticSuccess } from '@/ui/motion';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const TABS = [
   { id: 'search', label: 'Search' },
-  { id: 'favorites', label: 'Favourites' },
+  { id: 'combos', label: 'Combos' },
+  { id: 'favorites', label: 'Favs' },
   { id: 'recent', label: 'Recent' },
 ] as const;
 
-/** Quick add: local INDB/IFCT Indian DB first, Open Food Facts India (free) & USDA online as backup. */
+type SearchTabId = (typeof TABS)[number]['id'];
+
+/** Quick add: local INDB/IFCT Indian DB first, saved combos, Open Food Facts India & USDA online. */
 export default function FoodSearch() {
-  const params = useLocalSearchParams<{ slot?: LogSlot; date?: string }>();
+  const params = useLocalSearchParams<{ slot?: LogSlot; date?: string; tab?: string }>();
   const slot: LogSlot = params.slot ?? 'lunch';
   const date = params.date ?? todayKey();
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('search');
+  const initialTab: SearchTabId =
+    params.tab === 'combos' || params.tab === 'favorites' || params.tab === 'recent' ? params.tab : 'search';
+  const [tab, setTab] = useState<SearchTabId>(initialTab);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<FoodRow | null>(null);
+  const [pickedCombo, setPickedCombo] = useState<MealComboWithItems | null>(null);
   const [onlineSource, setOnlineSource] = useState<'none' | 'off' | 'usda'>('none');
 
-  const local = useMemo(() => (tab === 'search' ? searchFoods(query) : tab === 'favorites' ? favoriteFoods() : recentFoods()), [tab, query, picked]);
+  const { updatedAt: combosAt } = useLiveQuery(db.select({ id: mealCombos.id }).from(mealCombos));
+  const { updatedAt: comboItemsAt } = useLiveQuery(db.select({ id: mealComboItems.id }).from(mealComboItems));
+  const combos = useDbValue(() => listMealCombos(slot), [slot, combosAt, comboItemsAt]);
+
+  const local = useMemo(
+    () => (tab === 'search' ? searchFoods(query) : tab === 'favorites' ? favoriteFoods() : tab === 'recent' ? recentFoods() : []),
+    [tab, query, picked],
+  );
   const offIndia = useQuery({
     queryKey: ['off-india', query],
     queryFn: () => searchOpenFoodFactsIndia(query),
@@ -70,7 +100,7 @@ export default function FoodSearch() {
     <>
       <Stack.Screen options={{ title: `Add to ${LOG_SLOT_LABELS[slot].toLowerCase()}` }} />
       <Screen edges={['bottom']}>
-        <ConnectedButtonGroup options={TABS} value={tab} onChange={setTab} size="large" />
+        <ConnectedButtonGroup options={TABS} value={tab} onChange={setTab} size="compact" fullWidth />
         <View style={{ height: space.md }} />
         {tab === 'search' ? (
           <TextInput
@@ -121,7 +151,70 @@ export default function FoodSearch() {
         ) : null}
 
         <M3Enter key={tab} index={0} direction="fade">
-          {local.length > 0 ? (
+          {tab === 'combos' ? (
+            <View style={{ gap: space.sm }}>
+              <View style={{ flexDirection: 'row', gap: space.sm, marginBottom: space.xs }}>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    variant="secondary"
+                    label="+ New combo"
+                    onPress={() => router.push({ pathname: '/food/combos', params: { slot, date, create: '1' } })}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Button
+                    variant="tonal"
+                    label="Manage all"
+                    onPress={() => router.push({ pathname: '/food/combos', params: { slot, date } })}
+                  />
+                </View>
+              </View>
+              {combos.length > 0 ? (
+                <View style={{ gap: 3 }}>
+                  {combos.map((combo, idx) => (
+                    <M3Pressable
+                      key={combo.id}
+                      accessibilityRole="button"
+                      onPress={() => setPickedCombo(combo)}
+                      haptic="tap"
+                      scaleTo={0.98}
+                      style={[styles.comboRow, segmentedCorners(idx === 0, idx === combos.length - 1)]}
+                    >
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={styles.comboName} numberOfLines={1}>
+                          {combo.name}
+                        </Text>
+                        <Text style={styles.comboMeta} numberOfLines={1}>
+                          {Math.round(combo.totals.kcal)} kcal · {Math.round(combo.totals.proteinG)}g P · {combo.items.length} item{combo.items.length === 1 ? '' : 's'}
+                        </Text>
+                      </View>
+                      <M3Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Log ${combo.name} now`}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          hapticSuccess();
+                          logMealCombo({ comboId: combo.id, date, slot });
+                          router.back();
+                        }}
+                        haptic="medium"
+                        scaleTo={0.92}
+                        style={styles.quickLogPill}
+                      >
+                        <Text style={styles.quickLogText}>Log</Text>
+                      </M3Pressable>
+                    </M3Pressable>
+                  ))}
+                </View>
+              ) : (
+                <Card tone="low">
+                  <Body dim>
+                    No saved plates yet. Save one after a Claude meal photo, tap "Save plate" on any meal in Food, or tap "+ New combo" above.
+                  </Body>
+                </Card>
+              )}
+            </View>
+          ) : local.length > 0 ? (
             <RowGroup>
               {local.map((f) => (
                 <RowLink key={f.id} label={f.name} value={`${Math.round(f.kcal100)} kcal · ${Math.round(f.protein100)}g P`} onPress={() => setPicked(f)} />
@@ -168,6 +261,37 @@ export default function FoodSearch() {
         </Text>
       </Screen>
       <PortionSheet food={picked} onLog={log} onClose={() => setPicked(null)} />
+      <ComboLogSheet
+        combo={pickedCombo}
+        defaultSlot={slot}
+        onLog={({ comboId, slot: targetSlot, items }) => {
+          logMealCombo({ comboId, date, slot: targetSlot, items });
+          setPickedCombo(null);
+          router.back();
+        }}
+        onClose={() => setPickedCombo(null)}
+      />
     </>
   );
 }
+
+const styles = themedStyles(() => ({
+  comboRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    backgroundColor: colors.surface,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    minHeight: 68,
+  },
+  comboName: { color: colors.onSurface, fontSize: font.body, ...typeface('heading') },
+  comboMeta: { color: colors.onSurfaceVariant, fontSize: font.small - 1, ...typeface('body'), fontVariant: ['tabular-nums'] },
+  quickLogPill: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+  },
+  quickLogText: { color: colors.onPrimary, fontSize: font.small, ...typeface('bodyBold') },
+}));

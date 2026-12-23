@@ -362,14 +362,17 @@ export function ConnectedButtonGroup<T extends string>({
   value,
   onChange,
   size = 'compact',
+  fullWidth,
   warnIds,
 }: {
   options: readonly { id: T; label: string }[];
   value: T | null;
   onChange: (id: T) => void;
   size?: 'compact' | 'large';
+  fullWidth?: boolean;
   warnIds?: readonly T[];
 }) {
+  const stretch = fullWidth ?? size === 'large';
   return (
     <View style={styles.connectedRow}>
       {options.map((opt, idx) => (
@@ -380,6 +383,7 @@ export function ConnectedButtonGroup<T extends string>({
           isFirst={idx === 0}
           isLast={idx === options.length - 1}
           size={size}
+          stretch={stretch}
           warn={Boolean(warnIds?.includes(opt.id))}
           onPress={() => onChange(opt.id)}
         />
@@ -394,6 +398,7 @@ function ConnectedSegment({
   isFirst,
   isLast,
   size,
+  stretch,
   warn,
   onPress,
 }: {
@@ -402,6 +407,7 @@ function ConnectedSegment({
   isFirst: boolean;
   isLast: boolean;
   size: 'compact' | 'large';
+  stretch: boolean;
   warn: boolean;
   onPress: () => void;
 }) {
@@ -438,7 +444,7 @@ function ConnectedSegment({
       onPress={onPress}
       haptic="select"
       scaleTo={0.94}
-      style={[isLarge && { flex: 1 }]}
+      style={[stretch && { flex: 1 }]}
     >
       <Animated.View
         style={[

@@ -32,4 +32,6 @@ export const BACKUP_TABLES = {
   nutrition_targets: schema.nutritionTargets,
   meal_plan_items: schema.mealPlanItems,
   grocery_checks: schema.groceryChecks,
+  meal_combos: schema.mealCombos,
+  meal_combo_items: schema.mealComboItems,
 } as const;

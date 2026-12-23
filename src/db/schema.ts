@@ -451,3 +451,30 @@ export const groceryChecks = sqliteTable(
   },
   (table) => [index('grocery_checks_week_idx').on(table.weekStart), uniqueIndex('grocery_checks_week_item').on(table.weekStart, table.itemKey)],
 );
+
+/** Reusable multi-item plates (saved from Claude meal photos, logged slots, or built by hand). */
+export const mealCombos = sqliteTable('meal_combos', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  /** Optional preferred meal slot so relevant plates float to the top when logging. */
+  defaultSlot: text('default_slot', { enum: LOG_SLOTS }),
+  useCount: integer('use_count').notNull().default(0),
+  lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+});
+
+export const mealComboItems = sqliteTable(
+  'meal_combo_items',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    comboId: integer('combo_id').notNull(),
+    foodId: text('food_id').notNull(),
+    foodName: text('food_name').notNull(),
+    /** Base household serving label without a leading quantity multiplier, e.g. "1 roti". */
+    servingLabel: text('serving_label').notNull(),
+    quantity: real('quantity').notNull(),
+    grams: real('grams').notNull(),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [index('meal_combo_items_combo_idx').on(table.comboId)],
+);

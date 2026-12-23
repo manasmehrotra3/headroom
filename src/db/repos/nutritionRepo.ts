@@ -3,6 +3,7 @@ import { and, asc, desc, eq, gte, inArray, like, lte } from 'drizzle-orm';
 import { TUNABLES } from '@/config/tunables';
 import { GROCERY_BY_DISH, SEED_FOODS } from '@/data/foods';
 import { addDays, ageInYear, daysBetween, startOfWeek, todayKey, weekDates, type DateKey } from '@/domain/dates';
+import { comboTotals, sortCombos, stripQuantityPrefix, type ComboItemDraft } from '@/domain/nutrition/combo';
 import { groupLogsByDay } from '@/domain/nutrition/history';
 import type { FoodDay } from '@/domain/progress';
 import { generateMealPlan, groceryList, swapCandidates, type GroceryLine, type PlannedMeal, type Preferences } from '@/domain/nutrition/mealPlan';
@@ -13,12 +14,46 @@ import { SESSION_TYPES } from '@/domain/schedule';
 import { weightTrend } from '@/domain/weightTrend';
 
 import { db } from '../client';
-import { bodyMeasurements, favorites, foodLogs, foodServings, foods, groceryChecks, mealPlanItems, nutritionTargets, plannedSessions, recipeIngredients, recipes, settings as settingsTable } from '../schema';
+import {
+  bodyMeasurements,
+  favorites,
+  foodLogs,
+  foodServings,
+  foods,
+  groceryChecks,
+  mealComboItems,
+  mealCombos,
+  mealPlanItems,
+  nutritionTargets,
+  plannedSessions,
+  recipeIngredients,
+  recipes,
+  settings as settingsTable,
+} from '../schema';
 import { loadProfile } from './profileRepo';
 
 export type FoodRow = typeof foods.$inferSelect;
 export type ServingRow = typeof foodServings.$inferSelect;
 export type FoodLogRow = typeof foodLogs.$inferSelect;
+export type MealComboRow = typeof mealCombos.$inferSelect;
+export type MealComboItemRow = typeof mealComboItems.$inferSelect;
+
+export interface MealComboItemInput {
+  foodId: string;
+  foodName: string;
+  servingLabel: string;
+  quantity: number;
+  grams: number;
+}
+
+export interface MealComboItemResolved extends ComboItemDraft {
+  id: number;
+}
+
+export interface MealComboWithItems extends MealComboRow {
+  items: MealComboItemResolved[];
+  totals: Macros;
+}
 
 // ───────────────────────────── seed ─────────────────────────────
 
@@ -100,15 +135,17 @@ export function photoCatalogFoods(): { id: string; name: string }[] {
 /**
  * Logs one item from a meal photo. A food from the local list is logged as itself; anything
  * else is saved as an estimated food first (so it can be found in search later) and then logged.
+ * Returns the resolved FoodRow so callers can also save the plate as a reusable combo.
  */
-export function logPhotoItem(input: { date: DateKey; slot: LogSlot; catalogId: string | null; newFoodId: string; name: string; portion: string; grams: number; per100: Macros }): void {
+export function logPhotoItem(input: { date: DateKey; slot: LogSlot; catalogId: string | null; newFoodId: string; name: string; portion: string; grams: number; per100: Macros }): FoodRow | undefined {
   let food = input.catalogId ? getFood(input.catalogId) : undefined;
   if (!food) {
     addFood({ id: input.newFoodId, name: input.name, source: 'custom', sourceRef: 'Claude estimate', per100: input.per100, servings: [{ label: input.portion, grams: input.grams }], isEstimate: true });
     food = getFood(input.newFoodId);
   }
-  if (!food) return;
+  if (!food) return undefined;
   logFood({ date: input.date, slot: input.slot, food, servingLabel: input.portion, quantity: 1, grams: input.grams });
+  return food;
 }
 
 export function servingsFor(foodId: string): ServingRow[] {
@@ -476,6 +513,175 @@ export function logPlannedMeal(meal: PlannedMeal): void {
   if (!food) return;
   const serving = servingsFor(food.id)[0];
   logFood({ date: meal.date, slot: meal.slot, food, servingLabel: serving ? `${serving.label} (planned portion)` : 'planned portion', quantity: 1, grams: meal.grams });
+}
+
+// ───────────────────────────── saved meal combos ─────────────────────────────
+
+function hydrateCombos(combos: MealComboRow[], items: MealComboItemRow[]): MealComboWithItems[] {
+  if (combos.length === 0) return [];
+  const foodIds = [...new Set(items.map((i) => i.foodId))];
+  const foodRows = foodIds.length > 0 ? db.select().from(foods).where(inArray(foods.id, foodIds)).all() : [];
+  const foodById = new Map(foodRows.map((f) => [f.id, f]));
+
+  const itemsByCombo = new Map<number, MealComboItemResolved[]>();
+  for (const row of items) {
+    const food = foodById.get(row.foodId);
+    const resolved: MealComboItemResolved = {
+      id: row.id,
+      foodId: row.foodId,
+      foodName: food?.name ?? row.foodName,
+      servingLabel: row.servingLabel,
+      quantity: row.quantity,
+      grams: row.grams,
+      per100: food ? per100(food) : ZERO_MACROS,
+      include: true,
+    };
+    const list = itemsByCombo.get(row.comboId);
+    if (list) list.push(resolved);
+    else itemsByCombo.set(row.comboId, [resolved]);
+  }
+
+  return combos.map((c) => {
+    const resolvedItems = itemsByCombo.get(c.id) ?? [];
+    return {
+      ...c,
+      items: resolvedItems,
+      totals: comboTotals(resolvedItems),
+    };
+  });
+}
+
+export function listMealCombos(preferredSlot?: LogSlot): MealComboWithItems[] {
+  const combos = db.select().from(mealCombos).all();
+  if (combos.length === 0) return [];
+  const items = db
+    .select()
+    .from(mealComboItems)
+    .orderBy(asc(mealComboItems.sortOrder), asc(mealComboItems.id))
+    .all();
+  return sortCombos(hydrateCombos(combos, items), preferredSlot);
+}
+
+export function getMealCombo(id: number): MealComboWithItems | undefined {
+  const combo = db.select().from(mealCombos).where(eq(mealCombos.id, id)).get();
+  if (!combo) return undefined;
+  const items = db
+    .select()
+    .from(mealComboItems)
+    .where(eq(mealComboItems.comboId, id))
+    .orderBy(asc(mealComboItems.sortOrder), asc(mealComboItems.id))
+    .all();
+  return hydrateCombos([combo], items)[0];
+}
+
+export function createMealCombo(input: { name: string; defaultSlot: LogSlot | null; items: MealComboItemInput[] }): number {
+  const trimmed = input.name.trim() || 'Saved plate';
+  return db.transaction((tx) => {
+    const { id } = tx
+      .insert(mealCombos)
+      .values({
+        name: trimmed,
+        defaultSlot: input.defaultSlot,
+        useCount: 0,
+        lastUsedAt: null,
+        createdAt: new Date(),
+      })
+      .returning({ id: mealCombos.id })
+      .get();
+
+    input.items.forEach((item, idx) => {
+      tx.insert(mealComboItems)
+        .values({
+          comboId: id,
+          foodId: item.foodId,
+          foodName: item.foodName,
+          servingLabel: stripQuantityPrefix(item.servingLabel),
+          quantity: item.quantity,
+          grams: item.grams,
+          sortOrder: idx,
+        })
+        .run();
+    });
+    return id;
+  });
+}
+
+export function updateMealCombo(id: number, input: { name: string; defaultSlot: LogSlot | null; items: MealComboItemInput[] }): void {
+  const trimmed = input.name.trim() || 'Saved plate';
+  db.transaction((tx) => {
+    tx.update(mealCombos).set({ name: trimmed, defaultSlot: input.defaultSlot }).where(eq(mealCombos.id, id)).run();
+    tx.delete(mealComboItems).where(eq(mealComboItems.comboId, id)).run();
+    input.items.forEach((item, idx) => {
+      tx.insert(mealComboItems)
+        .values({
+          comboId: id,
+          foodId: item.foodId,
+          foodName: item.foodName,
+          servingLabel: stripQuantityPrefix(item.servingLabel),
+          quantity: item.quantity,
+          grams: item.grams,
+          sortOrder: idx,
+        })
+        .run();
+    });
+  });
+}
+
+export function deleteMealCombo(id: number): void {
+  db.transaction((tx) => {
+    tx.delete(mealComboItems).where(eq(mealComboItems.comboId, id)).run();
+    tx.delete(mealCombos).where(eq(mealCombos.id, id)).run();
+  });
+}
+
+/**
+ * Logs all included items of a saved combo to `date` and `slot` in one transaction,
+ * bumping the combo's usage count and recency so favourite plates stay at the top.
+ */
+export function logMealCombo(input: {
+  comboId: number;
+  date: DateKey;
+  slot: LogSlot;
+  items?: Pick<ComboItemDraft, 'foodId' | 'servingLabel' | 'quantity' | 'grams' | 'include'>[];
+}): number {
+  const combo = getMealCombo(input.comboId);
+  if (!combo) return 0;
+  const sourceItems = (input.items ?? combo.items).filter((i) => i.include !== false && i.grams > 0);
+  if (sourceItems.length === 0) return 0;
+
+  let logged = 0;
+  const now = new Date();
+  db.transaction((tx) => {
+    for (const item of sourceItems) {
+      const food = tx.select().from(foods).where(eq(foods.id, item.foodId)).get();
+      if (!food) continue;
+      const m = scale(per100(food), item.grams);
+      const cleanLabel = stripQuantityPrefix(item.servingLabel);
+      tx.insert(foodLogs)
+        .values({
+          date: input.date,
+          slot: input.slot,
+          foodId: food.id,
+          foodName: food.name,
+          servingLabel: `${item.quantity} × ${cleanLabel}`,
+          quantity: item.quantity,
+          grams: item.grams,
+          kcal: m.kcal,
+          proteinG: m.proteinG,
+          carbsG: m.carbsG,
+          fatG: m.fatG,
+          fiberG: m.fiberG,
+          loggedAt: now,
+        })
+        .run();
+      logged += 1;
+    }
+    tx.update(mealCombos)
+      .set({ useCount: combo.useCount + 1, lastUsedAt: now })
+      .where(eq(mealCombos.id, combo.id))
+      .run();
+  });
+  return logged;
 }
 
 export { weekDates };

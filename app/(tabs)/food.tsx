@@ -1,20 +1,22 @@
 import { desc, eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { db } from '@/db/client';
-import { copyYesterday, dayTargets, dayTypeFor, deleteFoodLog, logPlannedMeal, plannedMealsOn } from '@/db/repos/nutritionRepo';
-import { foodLogs, mealPlanItems, nutritionTargets, plannedSessions } from '@/db/schema';
+import { copyYesterday, createMealCombo, dayTargets, dayTypeFor, deleteFoodLog, logPlannedMeal, plannedMealsOn, type FoodLogRow } from '@/db/repos/nutritionRepo';
+import { foodLogs, mealCombos, mealPlanItems, nutritionTargets, plannedSessions } from '@/db/schema';
 import { useDbValue } from '@/db/useDbValue';
 import { todayKey } from '@/domain/dates';
-import { addMacros, isPlannedSlot, LOG_SLOTS, LOG_SLOT_LABELS, ZERO_MACROS } from '@/domain/nutrition/types';
+import { stripQuantityPrefix, suggestComboName } from '@/domain/nutrition/combo';
+import { addMacros, isPlannedSlot, LOG_SLOTS, LOG_SLOT_LABELS, ZERO_MACROS, type LogSlot } from '@/domain/nutrition/types';
 import { TabHeader } from '@/features/navigation/TabHeader';
-import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
-import { M3_ITEM_ENTER, M3_ITEM_EXIT, M3_LAYOUT, M3Enter, M3Expand, M3Pressable, hapticSuccess } from '@/ui/motion';
+import { Body, Button, Card, Field, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
+import { M3_ITEM_ENTER, M3_ITEM_EXIT, M3_LAYOUT, M3Enter, M3Expand, M3Pressable, M3Sheet, hapticSuccess } from '@/ui/motion';
 import { Ring } from '@/ui/Ring';
-import { colors, font, radius, space, themedStyles } from '@/ui/theme';
+import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 export default function FoodTab() {
   const today = todayKey();
@@ -22,11 +24,41 @@ export default function FoodTab() {
   const { updatedAt: targetsAt } = useLiveQuery(db.select({ id: nutritionTargets.id }).from(nutritionTargets).orderBy(desc(nutritionTargets.id)).limit(1));
   const { updatedAt: sessionsAt } = useLiveQuery(db.select({ id: plannedSessions.id }).from(plannedSessions).where(eq(plannedSessions.date, today)));
   const { updatedAt: mealPlanAt } = useLiveQuery(db.select({ id: mealPlanItems.id }).from(mealPlanItems));
+  const { data: comboRows } = useLiveQuery(db.select({ id: mealCombos.id }).from(mealCombos));
+
+  const [saveSlot, setSaveSlot] = useState<{ slot: LogSlot; entries: FoodLogRow[] } | null>(null);
+  const [cachedSaveSlot, setCachedSaveSlot] = useState<{ slot: LogSlot; entries: FoodLogRow[] } | null>(null);
+  const [comboName, setComboName] = useState('');
 
   const targets = useDbValue(() => dayTargets(today), [today, targetsAt, sessionsAt]);
   const dayType = useDbValue(() => dayTypeFor(today), [today, sessionsAt]);
   const totals = logs.reduce((sum, l) => addMacros(sum, { kcal: l.kcal, proteinG: l.proteinG, carbsG: l.carbsG, fatG: l.fatG, fiberG: l.fiberG }), ZERO_MACROS);
   const planned = useDbValue(() => plannedMealsOn(today), [today, mealPlanAt]);
+
+  const openSaveCombo = (slot: LogSlot, entries: FoodLogRow[]) => {
+    const payload = { slot, entries };
+    setCachedSaveSlot(payload);
+    setSaveSlot(payload);
+    setComboName(suggestComboName(entries.map((e) => e.foodName)));
+  };
+
+  const commitSaveCombo = () => {
+    const target = saveSlot ?? cachedSaveSlot;
+    if (!target || target.entries.length === 0) return;
+    createMealCombo({
+      name: comboName.trim() || suggestComboName(target.entries.map((e) => e.foodName)),
+      defaultSlot: target.slot,
+      items: target.entries.map((e) => ({
+        foodId: e.foodId,
+        foodName: e.foodName,
+        servingLabel: stripQuantityPrefix(e.servingLabel),
+        quantity: e.quantity,
+        grams: e.grams,
+      })),
+    });
+    hapticSuccess();
+    setSaveSlot(null);
+  };
 
   const confirmDelete = (id: number, name: string) =>
     Alert.alert(`Remove ${name}?`, undefined, [
@@ -70,7 +102,21 @@ export default function FoodTab() {
         const plan = isPlannedSlot(slot) ? planned.find((m) => m.slot === slot) : undefined;
         return (
           <M3Enter key={slot} index={idx + 1} layout>
-            <SectionLabel>{LOG_SLOT_LABELS[slot]}</SectionLabel>
+            <View style={styles.slotHeader}>
+              <SectionLabel>{LOG_SLOT_LABELS[slot]}</SectionLabel>
+              {entries.length > 0 ? (
+                <M3Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Save ${LOG_SLOT_LABELS[slot]} as combo`}
+                  onPress={() => openSaveCombo(slot, entries)}
+                  haptic="tap"
+                  scaleTo={0.94}
+                  style={styles.savePlatePill}
+                >
+                  <Text style={styles.savePlateText}>Save plate</Text>
+                </M3Pressable>
+              ) : null}
+            </View>
             <Card>
               {slot === 'extra' && entries.length === 0 ? <Body dim>Fruit through the day, a yoghurt, anything outside the planned meals.</Body> : null}
               {entries.map((l) => (
@@ -132,6 +178,14 @@ export default function FoodTab() {
                       }}
                     />
                   </View>
+                ) : comboRows.length > 0 ? (
+                  <View style={{ flex: 1 }}>
+                    <Button
+                      variant="secondary"
+                      label="Combos"
+                      onPress={() => router.push({ pathname: '/food/search', params: { slot, date: today, tab: 'combos' } })}
+                    />
+                  </View>
                 ) : null}
               </View>
             </Card>
@@ -141,6 +195,11 @@ export default function FoodTab() {
 
       <SectionLabel>More</SectionLabel>
       <RowGroup>
+        <RowLink
+          label="Saved meal combos"
+          value={comboRows.length > 0 ? `${comboRows.length} saved` : 'New'}
+          onPress={() => router.push('/food/combos')}
+        />
         <RowLink label="Weekly meal plan" onPress={() => router.push('/food/plan')} />
         <RowLink label="Grocery list" onPress={() => router.push('/food/grocery')} />
         <RowLink label="How targets are calculated" value={targets ? `${Math.round(targets.kcal)} kcal` : undefined} onPress={() => router.push('/food/targets')} />
@@ -148,6 +207,31 @@ export default function FoodTab() {
       </RowGroup>
       <View style={{ height: space.sm }} />
       <Text style={{ color: colors.onSurfaceVariant, fontSize: font.small }}>Tap an entry to remove it.</Text>
+
+      <M3Sheet visible={saveSlot !== null} onClose={() => setSaveSlot(null)}>
+        {(() => {
+          const active = saveSlot ?? cachedSaveSlot;
+          if (!active) return null;
+          const plateKcal = active.entries.reduce((sum, e) => sum + e.kcal, 0);
+          const plateProtein = active.entries.reduce((sum, e) => sum + e.proteinG, 0);
+          return (
+            <>
+              <Text style={styles.sheetTitle}>Save {LOG_SLOT_LABELS[active.slot].toLowerCase()} as combo</Text>
+              <Body dim>
+                {active.entries.length} item{active.entries.length === 1 ? '' : 's'} · {Math.round(plateKcal)} kcal · {Math.round(plateProtein)}g P. Re-log this plate in one tap next time.
+              </Body>
+              <Field
+                label="Combo name"
+                value={comboName}
+                onChangeText={setComboName}
+                placeholder="e.g. Weekday lunch thali"
+              />
+              <Button label="Save combo" onPress={commitSaveCombo} />
+              <Button variant="secondary" label="Cancel" onPress={() => setSaveSlot(null)} />
+            </>
+          );
+        })()}
+      </M3Sheet>
     </Screen>
   );
 }
@@ -195,4 +279,14 @@ const styles = themedStyles(() => ({
     borderRadius: radius.pill,
   },
   recipePillText: { color: colors.onTertiaryContainer, fontSize: font.caption + 1, fontWeight: '700' },
+  slotHeader: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: space.sm },
+  savePlatePill: {
+    backgroundColor: colors.surfaceHigh,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    marginBottom: space.xs + 2,
+  },
+  savePlateText: { color: colors.primary, fontSize: font.caption + 1, ...typeface('bodyBold') },
+  sheetTitle: { color: colors.onSurface, fontSize: font.large + 1, ...typeface('title') },
 }));
