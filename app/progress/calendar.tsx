@@ -21,7 +21,7 @@ import { Chip } from '@/ui/cards';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { AnimatedLinearBar, ConnectedButtonGroup, ScallopBadge, segmentedCorners } from '@/ui/expressive';
 import { formatHoursMinutes, formatLongDate } from '@/ui/format';
-import { M3Enter, M3Pressable } from '@/ui/motion';
+import { M3Enter, M3Expand, M3PopValue, M3Pressable } from '@/ui/motion';
 import { colorScheme, colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const DAY_HEADERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
@@ -54,6 +54,7 @@ export default function TrainingCalendarScreen() {
   const today = todayKey();
   const todayDate = fromDateKey(today);
   const [cursor, setCursor] = useState(() => ({ year: todayDate.getFullYear(), month: todayDate.getMonth() }));
+  const [monthDir, setMonthDir] = useState<'up' | 'left' | 'right' | 'fade'>('fade');
   const [selectedDate, setSelectedDate] = useState<DateKey>(today);
   const [sportFilter, setSportFilter] = useState<ActivityType | 'all'>('all');
 
@@ -155,13 +156,16 @@ export default function TrainingCalendarScreen() {
   const onMonthNav = (id: 'prev' | 'current' | 'next') => {
     if (id === 'prev') {
       const next = shiftMonth(cursor.year, cursor.month, -1);
+      setMonthDir('left');
       setCursor(next);
       setSelectedDate(`${next.year}-${String(next.month + 1).padStart(2, '0')}-01`);
     } else if (id === 'next') {
       const next = shiftMonth(cursor.year, cursor.month, 1);
+      setMonthDir('right');
       setCursor(next);
       setSelectedDate(`${next.year}-${String(next.month + 1).padStart(2, '0')}-01`);
     } else {
+      setMonthDir('fade');
       setCursor({ year: todayDate.getFullYear(), month: todayDate.getMonth() });
       setSelectedDate(today);
     }
@@ -252,7 +256,7 @@ export default function TrainingCalendarScreen() {
               ))}
             </View>
 
-            <View style={styles.grid}>
+            <M3Enter key={`${cursor.year}-${cursor.month}-${sportFilter}`} index={0} direction={monthDir} style={styles.grid}>
               {rows.map((week, wIdx) => (
                 <View key={wIdx} style={styles.weekRow}>
                   {week.map((cell) => {
@@ -291,7 +295,8 @@ export default function TrainingCalendarScreen() {
                         accessibilityLabel={`${cell.date}, ${cell.status}`}
                         onPress={() => setSelectedDate(cell.date)}
                         haptic="select"
-                        scaleTo={0.9}
+                        scaleTo={0.88}
+                        morphRadius={{ rest: 16, pressed: 10 }}
                         style={[
                           styles.dayCell,
                           { backgroundColor: tileBg },
@@ -326,7 +331,7 @@ export default function TrainingCalendarScreen() {
                   })}
                 </View>
               ))}
-            </View>
+            </M3Enter>
 
             <View style={styles.legendRow}>
               <LegendItem color={colors.sportRun} label="Run" />
@@ -341,7 +346,7 @@ export default function TrainingCalendarScreen() {
         </M3Enter>
 
         {selectedCell ? (
-          <M3Enter index={3}>
+          <M3Expand key={selectedCell.date}>
             <SectionLabel>{formatLongDate(selectedCell.date)}</SectionLabel>
             <Card>
               <View style={styles.selectedHeader}>
@@ -410,7 +415,7 @@ export default function TrainingCalendarScreen() {
                 <Button variant="secondary" label="Log an activity" onPress={() => router.push('/log/activity')} />
               ) : null}
             </Card>
-          </M3Enter>
+          </M3Expand>
         ) : null}
 
         <M3Enter index={4}>
@@ -471,7 +476,9 @@ function StreakStat({ label, value, sub }: { label: string; value: string; sub: 
   return (
     <View style={styles.streakCard}>
       <Text style={styles.streakLabel}>{label}</Text>
-      <Text style={styles.streakVal}>{value}</Text>
+      <M3PopValue triggerKey={value} peakScale={1.08} style={{ alignSelf: 'flex-start' }}>
+        <Text style={styles.streakVal}>{value}</Text>
+      </M3PopValue>
       <Text style={styles.streakSub}>{sub}</Text>
     </View>
   );

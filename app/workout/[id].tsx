@@ -3,8 +3,8 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import { Alert, ScrollView, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TUNABLES } from '@/config/tunables';
@@ -28,7 +28,7 @@ import { cancelRestNotification, scheduleRestNotification } from '@/sync/notific
 import { Body, Button, Card } from '@/ui/components';
 import { AnimatedLinearBar, segmentedCorners } from '@/ui/expressive';
 import { formatLb } from '@/ui/format';
-import { M3_LAYOUT, M3Pressable } from '@/ui/motion';
+import { M3_ITEM_ENTER, M3_LAYOUT, M3Enter, M3Expand, M3Pressable, M3Sheet } from '@/ui/motion';
 import { colors, font, radius, space, TAP_MIN, themedStyles } from '@/ui/theme';
 
 export default function WorkoutPlayer() {
@@ -47,6 +47,7 @@ export default function WorkoutPlayer() {
   const restEndsAt = useActiveWorkout((s) => s.restEndsAt);
 
   const [swapFor, setSwapFor] = useState<Exercise | null>(null);
+  const [cachedSwap, setCachedSwap] = useState<Exercise | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [settings] = useState(loadSettings);
@@ -205,7 +206,8 @@ export default function WorkoutPlayer() {
     ]);
 
   const projectedOver = elapsedSec + remainingSec - capSec;
-  const swapList = swapFor ? swapOptions(exercise, context) : [];
+  const activeSwap = swapFor ?? cachedSwap;
+  const swapList = activeSwap ? swapOptions(activeSwap, context) : [];
 
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
@@ -231,61 +233,72 @@ export default function WorkoutPlayer() {
         {restEndsAt !== null ? <RestTimer /> : null}
 
         {projectedOver > TUNABLES.strength.overCapWarnMin * 60 && drops.length > 0 && restEndsAt === null ? (
-          <Card style={{ backgroundColor: colors.warningContainer }}>
-            <Text style={{ color: colors.onWarningContainer, fontSize: font.body, fontWeight: '700' }}>
-              Running about {Math.ceil(projectedOver / 60)} min over the {TUNABLES.schedule.dailyCapMin}-min cap
-            </Text>
-            <Text style={{ color: colors.onWarningContainer, opacity: 0.85, fontSize: font.small }}>
-              Suggested: {drops.map((d) => `drop ${d.setsToDrop} set${d.setsToDrop > 1 ? 's' : ''} of ${d.name}`).join(', ')}.
-            </Text>
-            <Button variant="primary" label="Apply and keep going" onPress={applyDrops} />
-          </Card>
+          <M3Expand>
+            <Card style={{ backgroundColor: colors.warningContainer }}>
+              <Text style={{ color: colors.onWarningContainer, fontSize: font.body, fontWeight: '700' }}>
+                Running about {Math.ceil(projectedOver / 60)} min over the {TUNABLES.schedule.dailyCapMin}-min cap
+              </Text>
+              <Text style={{ color: colors.onWarningContainer, opacity: 0.85, fontSize: font.small }}>
+                Suggested: {drops.map((d) => `drop ${d.setsToDrop} set${d.setsToDrop > 1 ? 's' : ''} of ${d.name}`).join(', ')}.
+              </Text>
+              <Button variant="primary" label="Apply and keep going" onPress={applyDrops} />
+            </Card>
+          </M3Expand>
         ) : null}
 
-        <Text style={styles.name}>{exercise.name}</Text>
-        <Text style={styles.target}>
-          {entry.sets} × {entry.reps[0]}–{entry.reps[1]}
-          {exercise.loadType === 'time' ? ' s' : ''}
-          {suggestion.weightKg !== null && exercise.loadType === 'weight' ? ` · suggested ${formatLb(suggestion.weightKg, 1).replace('.0 lb', ' lb')}` : ''}
-          {' · rest '}
-          {formatDuration(entry.restSec)}
-        </Text>
-        <Text style={styles.reason}>{suggestion.reason}</Text>
+        <M3Enter key={entry.exerciseId} index={0} direction="fade" layout>
+          <Text style={styles.name}>{exercise.name}</Text>
+          <Text style={styles.target}>
+            {entry.sets} × {entry.reps[0]}–{entry.reps[1]}
+            {exercise.loadType === 'time' ? ' s' : ''}
+            {suggestion.weightKg !== null && exercise.loadType === 'weight' ? ` · suggested ${formatLb(suggestion.weightKg, 1).replace('.0 lb', ' lb')}` : ''}
+            {' · rest '}
+            {formatDuration(entry.restSec)}
+          </Text>
+          <Text style={styles.reason}>{suggestion.reason}</Text>
 
-        <ExerciseInfo exercise={exercise} compact />
+          <ExerciseInfo exercise={exercise} compact />
 
-        {doneSets.length > 0 ? (
-          <Animated.View layout={M3_LAYOUT} style={styles.doneStack}>
-            {doneSets.map((s) => (
-              <View key={s.id} style={styles.donePill}>
-                <Text style={styles.doneText}>
-                  ✓ Set {s.setIndex + 1}: {exercise.loadType === 'weight' ? `${formatLb(s.weightKg, 1).replace('.0 lb', ' lb')} × ` : ''}
-                  {s.reps}
-                  {exercise.loadType === 'time' ? ' s' : ''} · RPE {s.rpe}
-                  {s.note ? ` · ${s.note}` : ''}
-                </Text>
-              </View>
-            ))}
-          </Animated.View>
-        ) : null}
+          {doneSets.length > 0 ? (
+            <Animated.View layout={M3_LAYOUT} style={styles.doneStack}>
+              {doneSets.map((s) => (
+                <Animated.View key={s.id} entering={M3_ITEM_ENTER} layout={M3_LAYOUT} style={styles.donePill}>
+                  <Text style={styles.doneText}>
+                    ✓ Set {s.setIndex + 1}: {exercise.loadType === 'weight' ? `${formatLb(s.weightKg, 1).replace('.0 lb', ' lb')} × ` : ''}
+                    {s.reps}
+                    {exercise.loadType === 'time' ? ' s' : ''} · RPE {s.rpe}
+                    {s.note ? ` · ${s.note}` : ''}
+                  </Text>
+                </Animated.View>
+              ))}
+            </Animated.View>
+          ) : null}
 
-        {setNumber <= entry.sets ? (
-          <SetLogger
-            exercise={exercise}
-            setNumber={setNumber}
-            totalSets={entry.sets}
-            reps={entry.reps}
-            prefill={prefill}
-            effortScale={settings.effortScale}
-            rpeCap={rpeCap}
-            onLog={onLog}
-          />
-        ) : (
-          <Button label={nextEntry ? `Next: ${getExercise(nextEntry.exerciseId).name}` : 'Finish session'} onPress={() => setIndex(null)} />
-        )}
+          {setNumber <= entry.sets ? (
+            <SetLogger
+              exercise={exercise}
+              setNumber={setNumber}
+              totalSets={entry.sets}
+              reps={entry.reps}
+              prefill={prefill}
+              effortScale={settings.effortScale}
+              rpeCap={rpeCap}
+              onLog={onLog}
+            />
+          ) : (
+            <Button label={nextEntry ? `Next: ${getExercise(nextEntry.exerciseId).name}` : 'Finish session'} onPress={() => setIndex(null)} />
+          )}
+        </M3Enter>
 
         <View style={styles.actions}>
-          <M3Pressable onPress={() => setSwapFor(exercise)} haptic="tap" style={styles.action}>
+          <M3Pressable
+            onPress={() => {
+              setCachedSwap(exercise);
+              setSwapFor(exercise);
+            }}
+            haptic="tap"
+            style={styles.action}
+          >
             <Text style={styles.actionText}>Swap</Text>
           </M3Pressable>
           <M3Pressable onPress={skipExercise} haptic="tap" style={styles.action}>
@@ -308,32 +321,24 @@ export default function WorkoutPlayer() {
         </M3Pressable>
       </ScrollView>
 
-      <Modal visible={swapFor !== null} transparent animationType="none" onRequestClose={() => setSwapFor(null)}>
-        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-          <Animated.View entering={FadeIn.duration(180)} style={styles.backdrop}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={() => setSwapFor(null)} />
-          </Animated.View>
-          <Animated.View entering={SlideInDown.springify().damping(20).stiffness(240)} style={styles.sheet}>
-            <View style={styles.handle} />
-            <Text style={styles.sheetTitle}>Swap {exercise.name} for…</Text>
-            <View style={{ gap: 3 }}>
-              {swapList.map((option, i) => (
-                <M3Pressable
-                  key={option.id}
-                  onPress={() => applySwap(option)}
-                  haptic="select"
-                  style={[styles.option, segmentedCorners(i === 0, i === swapList.length - 1)]}
-                >
-                  <Text style={styles.optionName}>{option.name}</Text>
-                  <Text style={styles.optionSub}>{option.station}</Text>
-                </M3Pressable>
-              ))}
-            </View>
-            {swapList.length === 0 ? <Body dim>No alternative fits your equipment and today's pain areas.</Body> : null}
-            <Button variant="secondary" label="Cancel" onPress={() => setSwapFor(null)} />
-          </Animated.View>
+      <M3Sheet visible={swapFor !== null} onClose={() => setSwapFor(null)}>
+        <Text style={styles.sheetTitle}>Swap {activeSwap?.name ?? exercise.name} for…</Text>
+        <View style={{ gap: 3 }}>
+          {swapList.map((option, i) => (
+            <M3Pressable
+              key={option.id}
+              onPress={() => applySwap(option)}
+              haptic="select"
+              style={[styles.option, segmentedCorners(i === 0, i === swapList.length - 1)]}
+            >
+              <Text style={styles.optionName}>{option.name}</Text>
+              <Text style={styles.optionSub}>{option.station}</Text>
+            </M3Pressable>
+          ))}
         </View>
-      </Modal>
+        {swapList.length === 0 ? <Body dim>No alternative fits your equipment and today's pain areas.</Body> : null}
+        <Button variant="secondary" label="Cancel" onPress={() => setSwapFor(null)} />
+      </M3Sheet>
     </SafeAreaView>
   );
 }
@@ -373,16 +378,6 @@ const styles = themedStyles(() => ({
   },
   actionText: { color: colors.onSurface, fontSize: font.small + 1, fontWeight: '700' },
   finishEarly: { color: colors.onSurfaceVariant, fontSize: font.body, fontWeight: '600' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(6, 10, 14, 0.68)' },
-  sheet: {
-    backgroundColor: colors.sheet,
-    padding: space.lg,
-    paddingBottom: space.xxl,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    gap: space.md,
-  },
-  handle: { alignSelf: 'center', width: 38, height: 4, borderRadius: 99, backgroundColor: colors.outlineVariant },
   sheetTitle: { color: colors.onSurface, fontSize: font.large, fontWeight: '800' },
   option: { minHeight: TAP_MIN, justifyContent: 'center', paddingHorizontal: space.lg, backgroundColor: colors.surface },
   optionName: { color: colors.onSurface, fontSize: font.body, fontWeight: '700' },

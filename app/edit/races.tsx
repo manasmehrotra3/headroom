@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 
 import { db } from '@/db/client';
 import { loadSettings } from '@/db/repos/profileRepo';
@@ -13,6 +13,7 @@ import { RACE_TYPES, RACE_TYPE_IDS, racePhase, PHASE_LABELS, type Race, type Rac
 import { Body, Button, Card, Chips, Field, Screen, SectionLabel, Stepper, Title } from '@/ui/components';
 import { DurationField } from '@/ui/fields';
 import { formatShortDate } from '@/ui/format';
+import { M3Enter, M3Expand } from '@/ui/motion';
 import { colors, font, space, themedStyles } from '@/ui/theme';
 
 const TYPE_OPTIONS = RACE_TYPE_IDS.map((id) => ({ id, label: RACE_TYPES[id].label }));
@@ -71,36 +72,38 @@ export default function RacesScreen() {
       <Screen edges={['bottom']}>
         <Title subtitle="The next A race sets the training phase, the long ride and the long run.">Races</Title>
 
-        {races.map((race) => {
+        {races.map((race, idx) => {
           const weeks = daysBetween(today, race.date) / 7;
           const phase = racePhase(weeks, race.type);
           const past = weeks < 0;
           return (
-            <Card key={race.id} style={past ? { opacity: 0.6 } : undefined}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={styles.name}>{race.name}</Text>
-                <Text style={styles.badge}>{race.priority}</Text>
-              </View>
-              <Body dim>
-                {RACE_TYPES[race.type].label} · {formatShortDate(race.date)}
-                {past ? ' · done' : ` · ${Math.floor(weeks)} weeks away · ${PHASE_LABELS[phase]}`}
-              </Body>
-              {race.goalTimeSec ? <Body dim>Goal {Math.floor(race.goalTimeSec / 3600)}h{String(Math.floor((race.goalTimeSec % 3600) / 60)).padStart(2, '0')}</Body> : null}
-              <View style={{ flexDirection: 'row', gap: space.sm }}>
-                <View style={{ flex: 1 }}>
-                  <Button variant="secondary" label="Edit" onPress={() => setDraft(race)} />
+            <M3Enter key={race.id} index={Math.min(idx, 6)} layout>
+              <Card style={past ? { opacity: 0.6 } : undefined}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={styles.name}>{race.name}</Text>
+                  <Text style={styles.badge}>{race.priority}</Text>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Button variant="danger" label="Remove" onPress={() => confirmDelete(race)} />
+                <Body dim>
+                  {RACE_TYPES[race.type].label} · {formatShortDate(race.date)}
+                  {past ? ' · done' : ` · ${Math.floor(weeks)} weeks away · ${PHASE_LABELS[phase]}`}
+                </Body>
+                {race.goalTimeSec ? <Body dim>Goal {Math.floor(race.goalTimeSec / 3600)}h{String(Math.floor((race.goalTimeSec % 3600) / 60)).padStart(2, '0')}</Body> : null}
+                <View style={{ flexDirection: 'row', gap: space.sm }}>
+                  <View style={{ flex: 1 }}>
+                    <Button variant="secondary" label="Edit" onPress={() => setDraft(race)} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button variant="danger" label="Remove" onPress={() => confirmDelete(race)} />
+                  </View>
                 </View>
-              </View>
-            </Card>
+              </Card>
+            </M3Enter>
           );
         })}
         {races.length === 0 ? <Body dim>No races yet. Add one and the plan starts building toward it.</Body> : null}
 
         {draft ? (
-          <>
+          <M3Expand>
             <SectionLabel>{draft.id ? 'Edit race' : 'New race'}</SectionLabel>
             <Field label="Name" placeholder="e.g. Boulder 70.3" value={draft.name} onChangeText={(name) => setDraft({ ...draft, name })} />
 
@@ -138,7 +141,7 @@ export default function RacesScreen() {
                 <Button variant="secondary" label="Cancel" onPress={() => setDraft(null)} />
               </View>
             </View>
-          </>
+          </M3Expand>
         ) : (
           <Button label="Add a race" onPress={() => setDraft(emptyRace())} />
         )}

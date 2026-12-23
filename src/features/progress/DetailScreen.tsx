@@ -7,6 +7,7 @@ import { todayKey } from '@/domain/dates';
 import { isProgressRange, PROGRESS_RANGES, type ProgressRange } from '@/domain/progress';
 import { SegmentedControl } from '@/ui/cards';
 import { Card, Screen } from '@/ui/components';
+import { M3Enter } from '@/ui/motion';
 import { colors, font, space, themedStyles } from '@/ui/theme';
 
 import { useProgress } from './useProgress';
@@ -21,10 +22,10 @@ export function DetailScreen({ title, children }: { title: string; children: (da
     <>
       <Stack.Screen options={{ title }} />
       <Screen edges={['bottom']}>
-        <View style={{ marginBottom: space.md }}>
+        <M3Enter index={0} style={{ marginBottom: space.md }}>
           <SegmentedControl options={PROGRESS_RANGES} value={range} onChange={setRange} />
-        </View>
-        {children(data)}
+        </M3Enter>
+        <M3Enter index={1}>{children(data)}</M3Enter>
       </Screen>
     </>
   );

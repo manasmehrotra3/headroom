@@ -36,7 +36,7 @@ import { PagedStatCards, SectionHeader, StatPair, type StatCardProps, type Tone 
 import { Body, Button, Card, Screen } from '@/ui/components';
 import { formatSyncFreshness } from '@/ui/format';
 import { HeartIcon, RefreshIcon } from '@/ui/icons';
-import { M3Enter, M3Pressable, hapticSuccess } from '@/ui/motion';
+import { M3Enter, M3Expand, M3Pressable, M3Spin, hapticSuccess } from '@/ui/motion';
 import { colors, font, radius, space, themedStyles, typeface } from '@/ui/theme';
 
 const ACWR_TONES: Record<AcwrLabel, Tone> = { low: 'neutral', sweet_spot: 'accent', caution: 'warning', high: 'danger', insufficient: 'neutral' };
@@ -192,7 +192,9 @@ export default function TodayTab() {
             scaleTo={0.96}
             style={styles.freshnessPill}
           >
-            <RefreshIcon color={refreshing ? colors.primary : colors.onSurfaceVariant} size={13} />
+            <M3Spin spinning={refreshing}>
+              <RefreshIcon color={refreshing ? colors.primary : colors.onSurfaceVariant} size={13} />
+            </M3Spin>
             <Text style={[styles.freshnessText, refreshing && { color: colors.primary }]}>{freshnessText}</Text>
           </M3Pressable>
         </View>
@@ -241,7 +243,7 @@ export default function TodayTab() {
       </M3Enter>
 
       {!checkin ? (
-        <M3Enter index={2}>
+        <M3Expand>
           <M3Pressable
             accessibilityRole="button"
             onPress={() => router.push('/log/checkin')}
@@ -260,7 +262,7 @@ export default function TodayTab() {
               <Text style={styles.checkinPillText}>Log ›</Text>
             </View>
           </M3Pressable>
-        </M3Enter>
+        </M3Expand>
       ) : null}
 
       {race ? (

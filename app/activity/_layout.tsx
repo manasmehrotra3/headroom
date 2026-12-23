@@ -10,6 +10,8 @@ export default function ActivityLayout() {
         headerTintColor: colors.text,
         headerBackButtonDisplayMode: 'minimal',
         headerShadowVisible: false,
+        animation: 'slide_from_right',
+        animationDuration: 260,
         contentStyle: { backgroundColor: colors.background },
       }}
     />

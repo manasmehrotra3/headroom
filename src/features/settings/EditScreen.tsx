@@ -2,8 +2,9 @@ import { Stack } from 'expo-router';
 import type { ReactNode } from 'react';
 
 import { Button, ErrorList, Screen } from '@/ui/components';
+import { M3Enter } from '@/ui/motion';
 
-/** Frame for a Settings edit screen: header title, the form, and a Save button in thumb reach. */
+/** Frame for a Settings edit screen: header title, animated form content, and a Save button in thumb reach. */
 export function EditScreen({
   title,
   errors = [],
@@ -27,7 +28,7 @@ export function EditScreen({
           </>
         }
       >
-        {children}
+        <M3Enter index={0}>{children}</M3Enter>
       </Screen>
     </>
   );

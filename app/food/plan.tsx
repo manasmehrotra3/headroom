@@ -1,7 +1,6 @@
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import { Text, View } from 'react-native';
 
 import { dayTargets, ensureMealPlan, logPlannedMeal, plannedMealsFor, swapMeal, swapOptionsFor } from '@/db/repos/nutritionRepo';
 import { useDbValue } from '@/db/useDbValue';
@@ -11,7 +10,7 @@ import { MEAL_SLOT_LABELS } from '@/domain/nutrition/types';
 import { Body, Button, Card, Screen, SectionLabel, Title } from '@/ui/components';
 import { ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
 import { formatShortDate } from '@/ui/format';
-import { M3Pressable, hapticSuccess } from '@/ui/motion';
+import { M3Enter, M3Pressable, M3Sheet, hapticSuccess } from '@/ui/motion';
 import { colors, font, radius, space, TAP_MIN, themedStyles } from '@/ui/theme';
 
 /** The rotating 7-day Indian vegetarian meal plan: zero repeats per week, protein-base variety. */
@@ -19,16 +18,26 @@ export default function MealPlanScreen() {
   const today = todayKey();
   const thisWeek = startOfWeek(today);
   const [weekStart, setWeekStart] = useState(thisWeek);
+  const [weekDir, setWeekDir] = useState<'up' | 'left' | 'right'>('up');
   const [version, setVersion] = useState(0);
   useState(() => ensureMealPlan(weekStart));
   const [swapFor, setSwapFor] = useState<PlannedMeal | null>(null);
+  const [cachedSwap, setCachedSwap] = useState<PlannedMeal | null>(null);
 
   const meals = useDbValue(() => plannedMealsFor(weekStart), [weekStart, version]);
   const targetsByDate = useDbValue(() => new Map(weekDates(weekStart).map((date) => [date, dayTargets(date)])), [weekStart, version]);
 
   const changeWeek = (next: string) => {
+    if (next !== weekStart) {
+      setWeekDir(next > weekStart ? 'right' : 'left');
+    }
     ensureMealPlan(next);
     setWeekStart(next);
+  };
+
+  const openSwap = (meal: PlannedMeal) => {
+    setCachedSwap(meal);
+    setSwapFor(meal);
   };
 
   const weekNavValue: 'prev' | 'current' | 'next' =
@@ -47,7 +56,8 @@ export default function MealPlanScreen() {
     setVersion((v) => v + 1);
   };
 
-  const swapList = swapFor ? swapOptionsFor(swapFor) : [];
+  const activeSwap = swapFor ?? cachedSwap;
+  const swapList = activeSwap ? swapOptionsFor(activeSwap) : [];
 
   return (
     <>
@@ -86,12 +96,12 @@ export default function MealPlanScreen() {
           </View>
         </View>
 
-        {weekDates(weekStart).map((date) => {
+        {weekDates(weekStart).map((date, dayIdx) => {
           const dayMeals = meals.filter((m) => m.date === date);
           const totals = dayTotals(meals, date);
           const targets = targetsByDate.get(date) ?? null;
           return (
-            <View key={date}>
+            <M3Enter key={`${weekStart}-${date}`} index={Math.min(dayIdx, 6)} direction={weekDir}>
               <SectionLabel>
                 {WEEKDAY_LABELS[weekdayOf(date)]}
                 {date === today ? ' · today' : ''} · {Math.round(totals.kcal)} kcal · {Math.round(totals.proteinG)}g P
@@ -101,7 +111,7 @@ export default function MealPlanScreen() {
                 <Card key={`${m.date}-${m.slot}`}>
                   <Text style={styles.slotLabel}>{MEAL_SLOT_LABELS[m.slot].toUpperCase()}</Text>
                   <Text style={styles.mealName}>{m.name}</Text>
-                  {m.leftover ? <Text style={styles.leftover}>Leftovers — cooked yesterday</Text> : null}
+                  {m.leftover ? <Text style={styles.leftover}>Leftovers, cooked yesterday</Text> : null}
                   <Text style={styles.mealMeta}>
                     {Math.round(m.grams)} g · {Math.round(m.macros.kcal)} kcal · {Math.round(m.macros.proteinG)} g protein
                   </Text>
@@ -118,7 +128,7 @@ export default function MealPlanScreen() {
                     >
                       <Text style={[styles.pillText, { color: colors.onTertiaryContainer }]}>Recipe</Text>
                     </M3Pressable>
-                    <M3Pressable onPress={() => setSwapFor(m)} haptic="tap" style={styles.pill}>
+                    <M3Pressable onPress={() => openSwap(m)} haptic="tap" style={styles.pill}>
                       <Text style={styles.pillText}>Swap</Text>
                     </M3Pressable>
                     {m.date === today ? (
@@ -137,37 +147,29 @@ export default function MealPlanScreen() {
                   </View>
                 </Card>
               ))}
-            </View>
+            </M3Enter>
           );
         })}
 
-        <Modal visible={swapFor !== null} transparent animationType="none" onRequestClose={() => setSwapFor(null)}>
-          <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-            <Animated.View entering={FadeIn.duration(180)} style={styles.backdrop}>
-              <Pressable style={StyleSheet.absoluteFill} onPress={() => setSwapFor(null)} />
-            </Animated.View>
-            <Animated.View entering={SlideInDown.springify().damping(20).stiffness(240)} style={styles.sheet}>
-              <View style={styles.handle} />
-              <Text style={styles.sheetTitle}>Swap {swapFor?.name} for…</Text>
-              <View style={{ gap: 3 }}>
-                {swapList.map((o, idx) => (
-                  <M3Pressable
-                    key={o.dish.id}
-                    onPress={() => doSwap(o.dish.id, o.grams)}
-                    haptic="select"
-                    style={[styles.option, segmentedCorners(idx === 0, idx === swapList.length - 1)]}
-                  >
-                    <Text style={styles.optionName}>{o.dish.name}</Text>
-                    <Text style={styles.optionMeta}>
-                      {Math.round(o.grams)} g · {Math.round(o.macros.kcal)} kcal · {Math.round(o.macros.proteinG)} g protein
-                    </Text>
-                  </M3Pressable>
-                ))}
-              </View>
-              <Button variant="secondary" label="Cancel" onPress={() => setSwapFor(null)} />
-            </Animated.View>
+        <M3Sheet visible={swapFor !== null} onClose={() => setSwapFor(null)}>
+          <Text style={styles.sheetTitle}>Swap {activeSwap?.name} for…</Text>
+          <View style={{ gap: 3 }}>
+            {swapList.map((o, idx) => (
+              <M3Pressable
+                key={o.dish.id}
+                onPress={() => doSwap(o.dish.id, o.grams)}
+                haptic="select"
+                style={[styles.option, segmentedCorners(idx === 0, idx === swapList.length - 1)]}
+              >
+                <Text style={styles.optionName}>{o.dish.name}</Text>
+                <Text style={styles.optionMeta}>
+                  {Math.round(o.grams)} g · {Math.round(o.macros.kcal)} kcal · {Math.round(o.macros.proteinG)} g protein
+                </Text>
+              </M3Pressable>
+            ))}
           </View>
-        </Modal>
+          <Button variant="secondary" label="Cancel" onPress={() => setSwapFor(null)} />
+        </M3Sheet>
         <Body dim>Swapped meals are kept when you regenerate.</Body>
       </Screen>
     </>
@@ -189,16 +191,6 @@ const styles = themedStyles(() => ({
   pillPrimary: { backgroundColor: colors.primary },
   pillTertiary: { backgroundColor: colors.tertiaryContainer },
   pillText: { color: colors.onSecondaryContainer, fontSize: font.small, fontWeight: '700' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(6, 10, 14, 0.68)' },
-  sheet: {
-    backgroundColor: colors.sheet,
-    padding: space.lg,
-    paddingBottom: space.xxl,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    gap: space.md,
-  },
-  handle: { alignSelf: 'center', width: 38, height: 4, borderRadius: 99, backgroundColor: colors.outlineVariant },
   sheetTitle: { color: colors.onSurface, fontSize: font.large, fontWeight: '800' },
   option: { minHeight: TAP_MIN, justifyContent: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: colors.surface },
   optionName: { color: colors.onSurface, fontSize: font.body, fontWeight: '700' },

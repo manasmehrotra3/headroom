@@ -25,7 +25,7 @@ import {
   TodayIcon,
   TrainIcon,
 } from '@/ui/icons';
-import { M3Enter, M3Pressable } from '@/ui/motion';
+import { M3Checkmark, M3Enter, M3Pressable } from '@/ui/motion';
 import {
   colorScheme,
   colors,
@@ -142,11 +142,9 @@ export default function SettingsTab() {
                     <View style={[styles.swatchDot, { backgroundColor: pri, marginLeft: -6 }]} />
                     <View style={[styles.swatchDot, { backgroundColor: ter, marginLeft: -6 }]} />
                     <View style={{ flex: 1 }} />
-                    {selected ? (
-                      <View style={styles.selectedBadge}>
-                        <CheckIcon color={colors.onPrimary} size={13} />
-                      </View>
-                    ) : null}
+                    <M3Checkmark visible={selected} style={styles.selectedBadge}>
+                      <CheckIcon color={colors.onPrimary} size={13} />
+                    </M3Checkmark>
                   </View>
                   <Text style={[styles.paletteName, selected && { color: colors.onPrimaryContainer }]}>{p.label}</Text>
                   <Text style={[styles.paletteDesc, selected && { color: colors.onPrimaryContainer, opacity: 0.82 }]} numberOfLines={2}>
@@ -188,11 +186,9 @@ export default function SettingsTab() {
                       {pair.sampleBody}
                     </Text>
                   </View>
-                  {selected ? (
-                    <View style={styles.selectedBadge}>
-                      <CheckIcon color={colors.onPrimary} size={14} />
-                    </View>
-                  ) : null}
+                  <M3Checkmark visible={selected} style={styles.selectedBadge}>
+                    <CheckIcon color={colors.onPrimary} size={14} />
+                  </M3Checkmark>
                 </M3Pressable>
               );
             })}

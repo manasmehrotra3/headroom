@@ -10,11 +10,11 @@
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { useEffect, useState, type ComponentType } from 'react';
 import { Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { FoodIcon, PlusIcon, ProgressIcon, TodayIcon, TrainIcon } from '@/ui/icons';
-import { EXPRESSIVE_FAST_SPRING, EXPRESSIVE_SPRING, M3Pressable } from '@/ui/motion';
+import { EXPRESSIVE_FAST_SPRING, EXPRESSIVE_SPRING, M3_EASING_EMPHASIZED, M3Pressable } from '@/ui/motion';
 import { colors, elevation, radius, space, themedStyles } from '@/ui/theme';
 
 import { QuickAddSheet } from './QuickAddSheet';
@@ -142,7 +142,32 @@ function ToolbarTab({
   focused: boolean;
   onPress: () => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const iconColor = focused ? colors.onPrimaryContainer : colors.onSurfaceVariant;
+  const iconScale = useSharedValue(focused ? 1.04 : 1);
+  const iconLift = useSharedValue(focused ? -1 : 0);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      iconScale.value = 1;
+      iconLift.value = 0;
+      return;
+    }
+    if (focused) {
+      iconScale.value = withSequence(
+        withSpring(1.16, EXPRESSIVE_FAST_SPRING),
+        withSpring(1.04, EXPRESSIVE_SPRING),
+      );
+      iconLift.value = withSpring(-1, EXPRESSIVE_SPRING);
+    } else {
+      iconScale.value = withTiming(1, { duration: 150, easing: M3_EASING_EMPHASIZED });
+      iconLift.value = withTiming(0, { duration: 150, easing: M3_EASING_EMPHASIZED });
+    }
+  }, [focused, reducedMotion, iconScale, iconLift]);
+
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: iconLift.value }, { scale: iconScale.value }],
+  }));
 
   return (
     <M3Pressable
@@ -154,7 +179,9 @@ function ToolbarTab({
       scaleTo={0.92}
       style={styles.tab}
     >
-      <Icon color={iconColor} size={21} />
+      <Animated.View style={iconStyle}>
+        <Icon color={iconColor} size={21} />
+      </Animated.View>
       <Text style={[styles.label, focused && styles.labelActive]} numberOfLines={1}>
         {label}
       </Text>

@@ -11,6 +11,8 @@ export default function LogLayout() {
         // iOS otherwise labels the back button with the previous route's name, e.g. "(tabs)".
         headerBackButtonDisplayMode: 'minimal',
         headerShadowVisible: false,
+        animation: 'fade_from_bottom',
+        animationDuration: 240,
         contentStyle: { backgroundColor: colors.background },
       }}
     />

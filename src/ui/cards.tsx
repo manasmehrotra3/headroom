@@ -1,9 +1,9 @@
 /**
  * Material 3 Expressive dashboard kit:
- * - Tonal StatCards (with optional ScallopBadge hero & animated micro-progress bars)
- * - Spring-animated PagerDots
+ * - Tonal StatCards (with optional ScallopBadge hero and animated micro-progress bars)
+ * - Scroll-coupled spring-morphing PagerDots
  * - Shape-morphing SegmentedControl (via ConnectedButtonGroup)
- * - M3 1.5.0 Segmented ListGroup & ListRow with native layout transitions
+ * - M3 1.5.0 Segmented ListGroup and ListRow with native layout transitions
  */
 import { Children, cloneElement, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import {
@@ -14,11 +14,21 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  interpolateColor,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 
 import { AnimatedLinearBar, ConnectedButtonGroup, ScallopBadge, segmentedCorners } from './expressive';
 import { InfoIcon } from './icons';
-import { EXPRESSIVE_SPRING, M3_LAYOUT, M3Pressable } from './motion';
+import { EXPRESSIVE_SPRING, M3_EASING_EMPHASIZED, M3_LAYOUT, M3Pressable } from './motion';
 import { colors, font, radius, space, themedStyles, typeface } from './theme';
 
 export type Tone = 'neutral' | 'accent' | 'tertiary' | 'warning' | 'danger';
@@ -51,28 +61,64 @@ export function Chip({ label, tone = 'neutral' }: { label: string; tone?: Tone }
   );
 }
 
-function AnimatedDot({ active }: { active: boolean }) {
+function AnimatedDot({
+  dotIndex,
+  active,
+  scrollProgress,
+}: {
+  dotIndex: number;
+  active: boolean;
+  scrollProgress?: SharedValue<number>;
+}) {
+  const reducedMotion = useReducedMotion();
   const width = useSharedValue(active ? 20 : 6);
+  const colorProgress = useSharedValue(active ? 1 : 0);
+
+  const offColor = colors.outlineVariant;
+  const onColor = colors.primary;
 
   useEffect(() => {
-    width.value = withSpring(active ? 20 : 6, EXPRESSIVE_SPRING);
-  }, [active, width]);
+    if (scrollProgress) return;
+    width.value = reducedMotion ? (active ? 20 : 6) : withSpring(active ? 20 : 6, EXPRESSIVE_SPRING);
+    colorProgress.value = withTiming(active ? 1 : 0, { duration: 180, easing: M3_EASING_EMPHASIZED });
+  }, [active, reducedMotion, scrollProgress, width, colorProgress]);
 
-  const animStyle = useAnimatedStyle(() => ({
-    width: width.value,
-    backgroundColor: active ? colors.primary : colors.outlineVariant,
-  }));
+  const animStyle = useAnimatedStyle(() => {
+    if (scrollProgress) {
+      const dist = Math.abs(scrollProgress.value - dotIndex);
+      const t = interpolate(dist, [0, 1], [1, 0], Extrapolation.CLAMP);
+      return {
+        width: 6 + 14 * t,
+        backgroundColor: interpolateColor(t, [0, 1], [offColor, onColor]),
+      };
+    }
+    return {
+      width: width.value,
+      backgroundColor: interpolateColor(colorProgress.value, [0, 1], [offColor, onColor]),
+    };
+  });
 
   return <Animated.View style={[styles.dotBase, animStyle]} />;
 }
 
-/** Spring-morphing pager dots: active dot stretches smoothly into a pill. */
-export function PagerDots({ count, index }: { count: number; index: number }) {
+/**
+ * Spring-morphing pager dots: active dot stretches smoothly into a pill.
+ * When `scrollProgress` is supplied, dots morph continuously in real time with horizontal drag.
+ */
+export function PagerDots({
+  count,
+  index,
+  scrollProgress,
+}: {
+  count: number;
+  index: number;
+  scrollProgress?: SharedValue<number>;
+}) {
   if (count <= 1) return null;
   return (
     <View style={styles.dots}>
       {Array.from({ length: count }, (_, i) => (
-        <AnimatedDot key={i} active={i === index} />
+        <AnimatedDot key={i} dotIndex={i} active={i === index} scrollProgress={scrollProgress} />
       ))}
     </View>
   );
@@ -87,7 +133,7 @@ export interface StatCardProps {
   chip?: { label: string; tone?: Tone };
   /** Renders the metric inside an M3 Expressive scallop/cookie badge (e.g. Readiness). */
   scallop?: boolean;
-  /** Optional 0–1 animated micro progress bar under the value (e.g. Calories / Protein). */
+  /** Optional 0 to 1 animated micro progress bar under the value (e.g. Calories / Protein). */
   progress?: number;
   progressColor?: string;
   onPress?: () => void;
@@ -105,7 +151,7 @@ export function StatCard({
   progressColor,
   onPress,
   pager,
-}: StatCardProps & { pager?: { count: number; index: number } }) {
+}: StatCardProps & { pager?: { count: number; index: number; scrollProgress?: SharedValue<number> } }) {
   const badgeTone = chip?.tone ?? 'accent';
   const badgeStyle = toneStyle(badgeTone);
 
@@ -154,20 +200,30 @@ export function StatCard({
 
       <View style={styles.statBottom}>
         {chip ? <Chip label={chip.label} tone={chip.tone} /> : <View />}
-        {pager ? <PagerDots count={pager.count} index={pager.index} /> : null}
+        {pager ? <PagerDots count={pager.count} index={pager.index} scrollProgress={pager.scrollProgress} /> : null}
       </View>
     </M3Pressable>
   );
 }
 
-/** Stat cards two to a page, swiped sideways with spring-morphing page indicators. */
+/** Stat cards two to a page, swiped sideways with scroll-coupled pill indicators. */
 export function PagedStatCards({ pages }: { pages: [StatCardProps, StatCardProps][] }) {
   const [width, setWidth] = useState(0);
   const [page, setPage] = useState(0);
+  const scrollProgress = useSharedValue(0);
 
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (width > 0) {
+      scrollProgress.value = e.nativeEvent.contentOffset.x / width;
+    }
+  };
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (width > 0) setPage(Math.round(e.nativeEvent.contentOffset.x / width));
+    if (width > 0) {
+      const next = Math.round(e.nativeEvent.contentOffset.x / width);
+      setPage(next);
+      scrollProgress.value = withSpring(next, EXPRESSIVE_SPRING);
+    }
   };
 
   return (
@@ -177,13 +233,15 @@ export function PagedStatCards({ pages }: { pages: [StatCardProps, StatCardProps
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={onScroll}
           onMomentumScrollEnd={onScrollEnd}
           decelerationRate="fast"
         >
           {pages.map((pair, i) => (
             <View key={i} style={[styles.page, { width }]}>
               {pair.map((card) => (
-                <StatCard key={card.label} {...card} pager={{ count: pages.length, index: page }} />
+                <StatCard key={card.label} {...card} pager={{ count: pages.length, index: page, scrollProgress }} />
               ))}
             </View>
           ))}
@@ -233,6 +291,7 @@ export function SectionHeader({
           onPress={action.onPress}
           haptic="tap"
           scaleTo={0.94}
+          morphRadius={{ rest: 20, pressed: 10 }}
           style={styles.sectionAction}
           hitSlop={8}
         >
@@ -270,6 +329,7 @@ export function ListRow({
   first?: boolean;
   last?: boolean;
 }) {
+  const reducedMotion = useReducedMotion();
   const captionColor = highlight ? colors.onPrimaryContainer : toneStyle(captionTone).color;
 
   const style = [styles.listRow, segmentedCorners(first, last), highlight && styles.listRowHighlight];
@@ -303,7 +363,7 @@ export function ListRow({
 
   // A row that only shows something is not a disabled button, so it must not be dimmed like one.
   return (
-    <Animated.View layout={M3_LAYOUT}>
+    <Animated.View layout={reducedMotion ? undefined : M3_LAYOUT}>
       {onPress ? (
         <M3Pressable accessibilityRole="button" onPress={onPress} haptic="tap" scaleTo={0.975} style={style}>
           {content}
@@ -317,9 +377,12 @@ export function ListRow({
 
 /** M3 Expressive Segmented List container: automatically assigns 24px outer / 6px inner corners. */
 export function ListGroup({ children }: { children: ReactNode }) {
-  const valid = Children.toArray(children).filter((child): child is ReactElement<{ first?: boolean; last?: boolean }> => isValidElement(child));
+  const reducedMotion = useReducedMotion();
+  const valid = Children.toArray(children).filter(
+    (child): child is ReactElement<{ first?: boolean; last?: boolean }> => isValidElement(child),
+  );
   return (
-    <Animated.View layout={M3_LAYOUT} style={styles.listGroup}>
+    <Animated.View layout={reducedMotion ? undefined : M3_LAYOUT} style={styles.listGroup}>
       {valid.map((child, idx) =>
         cloneElement(child, {
           first: idx === 0,

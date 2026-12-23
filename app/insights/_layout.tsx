@@ -11,6 +11,8 @@ export default function InsightsLayout() {
         // iOS otherwise labels the back button with the previous route's name, e.g. "(tabs)".
         headerBackButtonDisplayMode: 'minimal',
         headerShadowVisible: false,
+        animation: 'slide_from_right',
+        animationDuration: 260,
         contentStyle: { backgroundColor: colors.background },
       }}
     />

@@ -2,6 +2,7 @@ import { desc, eq } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router } from 'expo-router';
 import { Alert, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { db } from '@/db/client';
 import { copyYesterday, dayTargets, dayTypeFor, deleteFoodLog, logPlannedMeal, plannedMealsOn } from '@/db/repos/nutritionRepo';
@@ -11,7 +12,7 @@ import { todayKey } from '@/domain/dates';
 import { addMacros, isPlannedSlot, LOG_SLOTS, LOG_SLOT_LABELS, ZERO_MACROS } from '@/domain/nutrition/types';
 import { TabHeader } from '@/features/navigation/TabHeader';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
-import { M3Enter, M3Pressable, hapticSuccess } from '@/ui/motion';
+import { M3_ITEM_ENTER, M3_ITEM_EXIT, M3_LAYOUT, M3Enter, M3Expand, M3Pressable, hapticSuccess } from '@/ui/motion';
 import { Ring } from '@/ui/Ring';
 import { colors, font, radius, space, themedStyles } from '@/ui/theme';
 
@@ -68,49 +69,53 @@ export default function FoodTab() {
         const entries = logs.filter((l) => l.slot === slot);
         const plan = isPlannedSlot(slot) ? planned.find((m) => m.slot === slot) : undefined;
         return (
-          <M3Enter key={slot} index={idx + 1}>
+          <M3Enter key={slot} index={idx + 1} layout>
             <SectionLabel>{LOG_SLOT_LABELS[slot]}</SectionLabel>
             <Card>
               {slot === 'extra' && entries.length === 0 ? <Body dim>Fruit through the day, a yoghurt, anything outside the planned meals.</Body> : null}
               {entries.map((l) => (
-                <M3Pressable key={l.id} onPress={() => confirmDelete(l.id, l.foodName)} haptic="tap" scaleTo={0.98} style={styles.entry}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.entryName} numberOfLines={1}>
-                      {l.foodName}
-                    </Text>
-                    <Text style={styles.entryMeta}>
-                      {l.servingLabel} · {Math.round(l.kcal)} kcal · {Math.round(l.proteinG)} g P
-                    </Text>
-                  </View>
-                  <Text style={styles.entryRemove}>✕</Text>
-                </M3Pressable>
+                <Animated.View key={l.id} entering={M3_ITEM_ENTER} exiting={M3_ITEM_EXIT} layout={M3_LAYOUT}>
+                  <M3Pressable onPress={() => confirmDelete(l.id, l.foodName)} haptic="tap" scaleTo={0.98} style={styles.entry}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.entryName} numberOfLines={1}>
+                        {l.foodName}
+                      </Text>
+                      <Text style={styles.entryMeta}>
+                        {l.servingLabel} · {Math.round(l.kcal)} kcal · {Math.round(l.proteinG)} g P
+                      </Text>
+                    </View>
+                    <Text style={styles.entryRemove}>✕</Text>
+                  </M3Pressable>
+                </Animated.View>
               ))}
               {entries.length === 0 && plan ? (
-                <M3Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`View recipe for ${plan.name}`}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/food/dish/[id]',
-                      params: { id: plan.foodId, grams: String(Math.round(plan.grams)), slot, date: today },
-                    })
-                  }
-                  haptic="tap"
-                  scaleTo={0.98}
-                  style={styles.plannedBox}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.planned}>
-                      Planned: {plan.name}
-                    </Text>
-                    <Text style={styles.plannedMeta}>
-                      {Math.round(plan.macros.kcal)} kcal · {Math.round(plan.macros.proteinG)} g P
-                    </Text>
-                  </View>
-                  <View style={styles.recipePill}>
-                    <Text style={styles.recipePillText}>Recipe ›</Text>
-                  </View>
-                </M3Pressable>
+                <M3Expand>
+                  <M3Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`View recipe for ${plan.name}`}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/food/dish/[id]',
+                        params: { id: plan.foodId, grams: String(Math.round(plan.grams)), slot, date: today },
+                      })
+                    }
+                    haptic="tap"
+                    scaleTo={0.98}
+                    style={styles.plannedBox}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.planned}>
+                        Planned: {plan.name}
+                      </Text>
+                      <Text style={styles.plannedMeta}>
+                        {Math.round(plan.macros.kcal)} kcal · {Math.round(plan.macros.proteinG)} g P
+                      </Text>
+                    </View>
+                    <View style={styles.recipePill}>
+                      <Text style={styles.recipePillText}>Recipe ›</Text>
+                    </View>
+                  </M3Pressable>
+                </M3Expand>
               ) : null}
               <View style={{ flexDirection: 'row', gap: space.sm, marginTop: 2 }}>
                 <View style={{ flex: 1 }}>

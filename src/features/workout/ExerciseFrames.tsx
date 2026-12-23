@@ -1,27 +1,44 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { Image, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { EXERCISE_IMAGES } from '@/data/exerciseImages';
+import { M3_EASING_EMPHASIZED } from '@/ui/motion';
 import { colors, radius, themedStyles } from '@/ui/theme';
 
-/** Loops the two bundled frames (start / end position) so the movement reads as an animation. */
+/** Loops the two bundled frames (start / end position) with a smooth cross-fade. */
 export function ExerciseFrames({ image, height = 220 }: { image: string; height?: number }) {
   const frames = EXERCISE_IMAGES[image];
-  const [frame, setFrame] = useState(0);
+  const reducedMotion = useReducedMotion();
+  const secondOpacity = useSharedValue(0);
 
   useEffect(() => {
     if (!frames) return;
-    const timer = setInterval(() => setFrame((f) => (f === 0 ? 1 : 0)), 900);
+    let showingSecond = false;
+    const timer = setInterval(() => {
+      showingSecond = !showingSecond;
+      secondOpacity.value = reducedMotion
+        ? showingSecond
+          ? 1
+          : 0
+        : withTiming(showingSecond ? 1 : 0, { duration: 280, easing: M3_EASING_EMPHASIZED });
+    }, 950);
     return () => clearInterval(timer);
-  }, [frames]);
+  }, [frames, reducedMotion, secondOpacity]);
+
+  const secondStyle = useAnimatedStyle(() => ({
+    opacity: secondOpacity.value,
+  }));
 
   if (!frames) return <View style={[styles.box, { height }]} />;
 
   return (
     <View style={[styles.box, { height }]}>
       {/* Both frames stay mounted so switching never flickers. */}
-      <Image source={frames[0]} style={[styles.image, { opacity: frame === 0 ? 1 : 0 }]} resizeMode="contain" />
-      <Image source={frames[1]} style={[styles.image, { opacity: frame === 1 ? 1 : 0 }]} resizeMode="contain" />
+      <Image source={frames[0]} style={styles.image} resizeMode="contain" />
+      <Animated.View style={[styles.image, secondStyle]}>
+        <Image source={frames[1]} style={styles.image} resizeMode="contain" />
+      </Animated.View>
     </View>
   );
 }

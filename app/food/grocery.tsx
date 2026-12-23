@@ -3,6 +3,7 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Alert, Share, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { db } from '@/db/client';
 import { clearGroceryChecks, ensureMealPlan, groceryFor, setGroceryCheck } from '@/db/repos/nutritionRepo';
@@ -14,7 +15,7 @@ import { Body, Button, Card, Screen, Title } from '@/ui/components';
 import { segmentedCorners, WavyLinearProgress } from '@/ui/expressive';
 import { formatShortDate } from '@/ui/format';
 import { CheckIcon } from '@/ui/icons';
-import { M3Enter, M3Pressable, hapticSuccess } from '@/ui/motion';
+import { M3_LAYOUT, M3Checkmark, M3Enter, M3PopValue, M3Pressable, hapticSuccess } from '@/ui/motion';
 import { colors, font, radius, space, TAP_MIN, themedStyles, typeface } from '@/ui/theme';
 
 /** Everything the week's meal plan needs, grouped by store aisle with persisted checkmarks. */
@@ -69,12 +70,16 @@ export default function GroceryScreen() {
           <M3Enter index={0}>
             <Card tone={checkedItems === totalItems ? 'primary' : 'default'}>
               <View style={styles.progressTop}>
-                <Text style={[styles.progressCount, checkedItems === totalItems && { color: colors.onPrimaryContainer }]}>
-                  {checkedItems} / {totalItems} in basket
-                </Text>
-                <Text style={[styles.progressPct, checkedItems === totalItems && { color: colors.onPrimaryContainer }]}>
-                  {Math.round(progress * 100)}%
-                </Text>
+                <M3PopValue triggerKey={checkedItems} peakScale={1.06}>
+                  <Text style={[styles.progressCount, checkedItems === totalItems && { color: colors.onPrimaryContainer }]}>
+                    {checkedItems} / {totalItems} in basket
+                  </Text>
+                </M3PopValue>
+                <M3PopValue triggerKey={Math.round(progress * 100)} peakScale={1.09}>
+                  <Text style={[styles.progressPct, checkedItems === totalItems && { color: colors.onPrimaryContainer }]}>
+                    {Math.round(progress * 100)}%
+                  </Text>
+                </M3PopValue>
               </View>
               <WavyLinearProgress
                 progress={progress}
@@ -99,39 +104,44 @@ export default function GroceryScreen() {
           <M3Enter key={group.aisle} index={Math.min(gIdx + 1, 6)}>
             <View style={styles.aisleHeader}>
               <Text style={styles.aisleTitle}>{group.label}</Text>
-              <View style={styles.aislePill}>
-                <Text style={styles.aislePillText}>
-                  {group.checkedCount}/{group.items.length}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.segStack}>
-              {group.items.map((item, idx) => (
-                <M3Pressable
-                  key={item.key}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: item.checked }}
-                  onPress={() => onToggle(item.key, item.checked)}
-                  haptic="select"
-                  scaleTo={0.985}
-                  style={[
-                    styles.row,
-                    segmentedCorners(idx === 0, idx === group.items.length - 1),
-                    item.checked && styles.rowChecked,
-                  ]}
-                >
-                  <View style={[styles.checkCircle, item.checked && styles.checkCircleOn]}>
-                    {item.checked ? <CheckIcon color={colors.onPrimary} size={14} /> : null}
-                  </View>
-                  <Text style={[styles.item, item.checked && styles.ticked]} numberOfLines={2}>
-                    {item.item}
+              <M3PopValue triggerKey={group.checkedCount} peakScale={1.12}>
+                <View style={styles.aislePill}>
+                  <Text style={styles.aislePillText}>
+                    {group.checkedCount}/{group.items.length}
                   </Text>
-                  <View style={[styles.qtyChip, item.checked && styles.qtyChipChecked]}>
-                    <Text style={[styles.qty, item.checked && styles.ticked]}>{formatGroceryQty(item.qty, item.unit)}</Text>
-                  </View>
-                </M3Pressable>
-              ))}
+                </View>
+              </M3PopValue>
             </View>
+            <Animated.View layout={M3_LAYOUT} style={styles.segStack}>
+              {group.items.map((item, idx) => (
+                <Animated.View key={item.key} layout={M3_LAYOUT}>
+                  <M3Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: item.checked }}
+                    onPress={() => onToggle(item.key, item.checked)}
+                    haptic="select"
+                    scaleTo={0.985}
+                    style={[
+                      styles.row,
+                      segmentedCorners(idx === 0, idx === group.items.length - 1),
+                      item.checked && styles.rowChecked,
+                    ]}
+                  >
+                    <View style={[styles.checkCircle, item.checked && styles.checkCircleOn]}>
+                      <M3Checkmark visible={item.checked}>
+                        <CheckIcon color={colors.onPrimary} size={14} />
+                      </M3Checkmark>
+                    </View>
+                    <Text style={[styles.item, item.checked && styles.ticked]} numberOfLines={2}>
+                      {item.item}
+                    </Text>
+                    <View style={[styles.qtyChip, item.checked && styles.qtyChipChecked]}>
+                      <Text style={[styles.qty, item.checked && styles.ticked]}>{formatGroceryQty(item.qty, item.unit)}</Text>
+                    </View>
+                  </M3Pressable>
+                </Animated.View>
+              ))}
+            </Animated.View>
           </M3Enter>
         ))}
 

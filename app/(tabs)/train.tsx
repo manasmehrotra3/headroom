@@ -2,8 +2,7 @@ import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { eq } from 'drizzle-orm';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import { Text, View } from 'react-native';
 
 import { db } from '@/db/client';
 import { ensureWeek, markSessionDay, moveSessionTo } from '@/db/repos/planRepo';
@@ -19,17 +18,19 @@ import { TabHeader } from '@/features/navigation/TabHeader';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ConnectedButtonGroup, segmentedCorners } from '@/ui/expressive';
 import { formatMonthDay } from '@/ui/format';
-import { M3Enter, M3Pressable } from '@/ui/motion';
+import { M3Enter, M3Expand, M3Pressable, M3Sheet } from '@/ui/motion';
 import { colors, font, radius, space, TAP_MIN, themedStyles } from '@/ui/theme';
 
 export default function TrainTab() {
   const today = todayKey();
   const [weekStart, setWeekStart] = useState(startOfWeek(today));
+  const [weekDir, setWeekDir] = useState<'up' | 'left' | 'right'>('up');
   useState(() => ensureWeek(weekStart, today));
 
   const { data: rows } = useLiveQuery(db.select().from(plannedSessions).where(eq(plannedSessions.weekStart, weekStart)), [weekStart]);
   const { data: changeRows } = useLiveQuery(db.select().from(planChanges).where(eq(planChanges.weekStart, weekStart)), [weekStart]);
   const [actionsFor, setActionsFor] = useState<PlannedSession | null>(null);
+  const [sheetSession, setSheetSession] = useState<PlannedSession | null>(null);
   const [moving, setMoving] = useState(false);
   const { updatedAt: workoutsAt } = useLiveQuery(db.select({ id: workoutLogs.id }).from(workoutLogs).where(eq(workoutLogs.status, 'in_progress')));
   const { updatedAt: racesAt } = useLiveQuery(db.select({ id: races.id }).from(races));
@@ -40,8 +41,22 @@ export default function TrainTab() {
   const sessions: PlannedSession[] = [...rows].sort((a, b) => (a.date < b.date ? -1 : 1)).map((r) => ({ ...r, detail: r.detail as unknown as SessionDetail }));
 
   const showWeek = (start: DateKey) => {
+    if (start !== weekStart) {
+      setWeekDir(start > weekStart ? 'right' : 'left');
+    }
     ensureWeek(start, today);
     setWeekStart(start);
+  };
+
+  const openActions = (session: PlannedSession) => {
+    setMoving(false);
+    setSheetSession(session);
+    setActionsFor(session);
+  };
+
+  const closeActions = () => {
+    setActionsFor(null);
+    setMoving(false);
   };
 
   const act = (status: 'sick' | 'travel' | 'skipped') => {
@@ -75,8 +90,9 @@ export default function TrainTab() {
     else showWeek(thisWeek);
   };
 
-  const swappableDays = actionsFor
-    ? sessions.filter((s) => s.date !== actionsFor.date && s.status === 'planned' && s.date >= today)
+  const activeSheet = actionsFor ?? sheetSession;
+  const swappableDays = activeSheet
+    ? sessions.filter((s) => s.date !== activeSheet.date && s.status === 'planned' && s.date >= today)
     : [];
 
   return (
@@ -130,8 +146,8 @@ export default function TrainTab() {
       ) : null}
 
       {sessions.map((s, idx) => (
-        <M3Enter key={s.id} index={Math.min(idx + 1, 6)}>
-          <SessionCard session={s} isToday={s.date === today} onActions={() => setActionsFor(s)} />
+        <M3Enter key={`${weekStart}-${s.id}`} index={Math.min(idx + 1, 6)} direction={weekDir}>
+          <SessionCard session={s} isToday={s.date === today} onActions={() => openActions(s)} />
         </M3Enter>
       ))}
 
@@ -161,64 +177,56 @@ export default function TrainTab() {
         <RowLink label="Races" onPress={() => router.push('/edit/races')} />
       </RowGroup>
 
-      <Modal visible={actionsFor !== null} transparent animationType="none" onRequestClose={() => { setActionsFor(null); setMoving(false); }}>
-        <View style={{ flex: 1, justifyContent: 'flex-end' }}>
-          <Animated.View entering={FadeIn.duration(180)} style={styles.backdrop}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={() => { setActionsFor(null); setMoving(false); }} />
-          </Animated.View>
-          <Animated.View entering={SlideInDown.springify().damping(20).stiffness(240)} style={styles.sheet}>
-            <View style={styles.handle} />
-            {actionsFor ? (
-              <>
-                <Text style={styles.sheetTitle}>
-                  {WEEKDAY_LABELS[weekdayOf(actionsFor.date)]}: {actionsFor.detail.kind === 'run' ? actionsFor.detail.title : actionsFor.sessionType.replace('_', ' ')}
-                </Text>
-                {moving ? (
-                  <>
-                    <Body dim>Swap with which day?</Body>
-                    <View style={styles.segStack}>
-                      {swappableDays.map((s, i) => (
-                        <M3Pressable
-                          key={s.date}
-                          onPress={() => move(s.date)}
-                          haptic="select"
-                          style={[styles.option, segmentedCorners(i === 0, i === swappableDays.length - 1)]}
-                        >
-                          <Text style={styles.optionText}>
-                            {WEEKDAY_LABELS[weekdayOf(s.date)]} · {s.detail.kind === 'run' ? s.detail.title : s.sessionType.replace('_', ' ')}
-                          </Text>
-                        </M3Pressable>
-                      ))}
-                    </View>
-                    <Button variant="secondary" label="Back" onPress={() => setMoving(false)} />
-                  </>
-                ) : (
-                  <>
-                    <View style={styles.segStack}>
-                      {[
-                        { label: 'Move to another day', onPress: () => setMoving(true) },
-                        { label: 'Skip it (nothing moves)', onPress: () => act('skipped') },
-                        { label: 'Sick day (re-place + next day easy)', onPress: () => act('sick') },
-                        { label: 'Travel day (re-place if a free day fits)', onPress: () => act('travel') },
-                      ].map((item, i, all) => (
-                        <M3Pressable
-                          key={item.label}
-                          onPress={item.onPress}
-                          haptic="tap"
-                          style={[styles.option, segmentedCorners(i === 0, i === all.length - 1)]}
-                        >
-                          <Text style={styles.optionText}>{item.label}</Text>
-                        </M3Pressable>
-                      ))}
-                    </View>
-                    <Button variant="secondary" label="Cancel" onPress={() => setActionsFor(null)} />
-                  </>
-                )}
-              </>
-            ) : null}
-          </Animated.View>
-        </View>
-      </Modal>
+      <M3Sheet visible={actionsFor !== null} onClose={closeActions}>
+        {activeSheet ? (
+          <>
+            <Text style={styles.sheetTitle}>
+              {WEEKDAY_LABELS[weekdayOf(activeSheet.date)]}: {activeSheet.detail.kind === 'run' ? activeSheet.detail.title : activeSheet.sessionType.replace('_', ' ')}
+            </Text>
+            {moving ? (
+              <M3Expand key="move-step" style={{ gap: space.md }}>
+                <Body dim>Swap with which day?</Body>
+                <View style={styles.segStack}>
+                  {swappableDays.map((s, i) => (
+                    <M3Pressable
+                      key={s.date}
+                      onPress={() => move(s.date)}
+                      haptic="select"
+                      style={[styles.option, segmentedCorners(i === 0, i === swappableDays.length - 1)]}
+                    >
+                      <Text style={styles.optionText}>
+                        {WEEKDAY_LABELS[weekdayOf(s.date)]} · {s.detail.kind === 'run' ? s.detail.title : s.sessionType.replace('_', ' ')}
+                      </Text>
+                    </M3Pressable>
+                  ))}
+                </View>
+                <Button variant="secondary" label="Back" onPress={() => setMoving(false)} />
+              </M3Expand>
+            ) : (
+              <M3Expand key="main-step" style={{ gap: space.md }}>
+                <View style={styles.segStack}>
+                  {[
+                    { label: 'Move to another day', onPress: () => setMoving(true) },
+                    { label: 'Skip it (nothing moves)', onPress: () => act('skipped') },
+                    { label: 'Sick day (re-place + next day easy)', onPress: () => act('sick') },
+                    { label: 'Travel day (re-place if a free day fits)', onPress: () => act('travel') },
+                  ].map((item, i, all) => (
+                    <M3Pressable
+                      key={item.label}
+                      onPress={item.onPress}
+                      haptic="tap"
+                      style={[styles.option, segmentedCorners(i === 0, i === all.length - 1)]}
+                    >
+                      <Text style={styles.optionText}>{item.label}</Text>
+                    </M3Pressable>
+                  ))}
+                </View>
+                <Button variant="secondary" label="Cancel" onPress={closeActions} />
+              </M3Expand>
+            )}
+          </>
+        ) : null}
+      </M3Sheet>
 
       <View style={{ height: space.sm }} />
       <Text style={{ color: colors.onSurfaceVariant, fontSize: font.small }}>Changes this week: {changeRows.length}</Text>
@@ -233,16 +241,6 @@ const styles = themedStyles(() => ({
   racePillText: { color: colors.onTertiaryContainer, fontSize: font.caption + 1, fontWeight: '700' },
   raceMeta: { color: colors.onTertiaryContainer, opacity: 0.86, fontSize: font.small, lineHeight: 19 },
   resumeTitle: { color: colors.onPrimaryContainer, fontSize: font.body + 1, fontWeight: '700' },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(6, 10, 14, 0.68)' },
-  sheet: {
-    backgroundColor: colors.sheet,
-    padding: space.lg,
-    paddingBottom: space.xxl,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    gap: space.md,
-  },
-  handle: { alignSelf: 'center', width: 38, height: 4, borderRadius: 99, backgroundColor: colors.outlineVariant },
   sheetTitle: { color: colors.onSurface, fontSize: font.large, fontWeight: '800', textTransform: 'capitalize' },
   segStack: { gap: 3 },
   option: {

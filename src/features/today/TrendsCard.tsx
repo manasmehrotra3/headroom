@@ -3,6 +3,7 @@
  */
 import { useState } from 'react';
 import { ScrollView, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { addDays, type DateKey } from '@/domain/dates';
 import { dayIndex, inRange, RANGE_DAYS, stepsSeries, TREND_RANGES, type DatedValue, type TrendRange } from '@/domain/trends';
@@ -11,6 +12,7 @@ import { weightTrend } from '@/domain/weightTrend';
 import { PagerDots, SegmentedControl } from '@/ui/cards';
 import { AreaTrendChart } from '@/ui/charts';
 import { formatCompact, formatMonth, formatMonthDay } from '@/ui/format';
+import { EXPRESSIVE_SPRING } from '@/ui/motion';
 import { colors, font, radius, space, themedStyles } from '@/ui/theme';
 
 export function TrendsCard({
@@ -27,6 +29,7 @@ export function TrendsCard({
   const [range, setRange] = useState<TrendRange>('1M');
   const [width, setWidth] = useState(0);
   const [page, setPage] = useState(0);
+  const scrollProgress = useSharedValue(0);
 
   const anchor = addDays(today, -RANGE_DAYS[range]);
   const label = (date: DateKey) => (range === '6M' ? formatMonth(date) : formatMonthDay(date));
@@ -52,8 +55,16 @@ export function TrendsCard({
     },
   ];
 
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (width > 0) scrollProgress.value = e.nativeEvent.contentOffset.x / width;
+  };
+
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (width > 0) setPage(Math.round(e.nativeEvent.contentOffset.x / width));
+    if (width > 0) {
+      const next = Math.round(e.nativeEvent.contentOffset.x / width);
+      setPage(next);
+      scrollProgress.value = withSpring(next, EXPRESSIVE_SPRING);
+    }
   };
 
   return (
@@ -65,7 +76,15 @@ export function TrendsCard({
 
       <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
         {width > 0 ? (
-          <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={onScrollEnd}>
+          <ScrollView
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={onScroll}
+            onMomentumScrollEnd={onScrollEnd}
+            decelerationRate="fast"
+          >
             {pages.map((p) => (
               <View key={p.title} style={{ width }}>
                 <Text style={styles.pageTitle}>
@@ -79,7 +98,7 @@ export function TrendsCard({
       </View>
 
       <View style={styles.pager}>
-        <PagerDots count={pages.length} index={page} />
+        <PagerDots count={pages.length} index={page} scrollProgress={scrollProgress} />
       </View>
     </View>
   );

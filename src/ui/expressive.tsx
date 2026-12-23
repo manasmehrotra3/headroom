@@ -1,31 +1,42 @@
 /**
  * Material 3 Expressive (Compose M3 1.5.0) native components:
- * - ScallopBadge (`MaterialShapes` 10-lobed cookie polygon with spring mount)
+ * - ScallopBadge (`MaterialShapes` 10-lobed cookie polygon with spring mount and value pulse)
  * - WavyLinearProgress (native UI-thread flowing sine wave + spring fill width)
  * - WavyCircularProgress (scalloped wavy circular gauge with animated sweep)
- * - ConnectedButtonGroup (native borderRadius shape-morphing on active selection)
- * - SplitButton (primary filled pill + attached trailing chevron menu trigger)
+ * - ConnectedButtonGroup (native borderRadius shape-morphing and color transition on active selection)
+ * - SplitButton (primary filled pill with press corner-morph + attached trailing chevron menu trigger)
  * - SegmentedList / SegmentedListItem (M3 1.5.0 3dp-gapped rounded row stack)
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
+  interpolateColor,
   useAnimatedProps,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { EXPRESSIVE_FAST_SPRING, EXPRESSIVE_GENTLE_SPRING, EXPRESSIVE_SPRING, M3Pressable } from './motion';
+import {
+  EXPRESSIVE_FAST_SPRING,
+  EXPRESSIVE_GENTLE_SPRING,
+  EXPRESSIVE_SPRING,
+  M3_EASING_DECELERATE,
+  M3_EASING_EMPHASIZED,
+  M3Pressable,
+} from './motion';
 import { colors, font, radius, space, themedStyles, typeface } from './theme';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-/** Builds a smooth 10-lobed M3 Expressive cookie/scallop SVG path inside a 100×100 viewBox. */
+/** Builds a smooth 10-lobed M3 Expressive cookie/scallop SVG path inside a 100x100 viewBox. */
 function buildScallopPath(lobes = 10, rOuter = 47, rInner = 40.5): string {
   const cx = 50;
   const cy = 50;
@@ -45,7 +56,7 @@ const SCALLOP_PATH = buildScallopPath();
 
 /**
  * M3 Expressive polygon badge (Readiness score, avatar disc, PR highlight).
- * Springs into place on mount and gently rotates when `ambientSpin` is enabled.
+ * Springs into place on mount, pulses gently when its label updates, and rotates when `ambientSpin` is enabled.
  */
 export function ScallopBadge({
   label,
@@ -62,15 +73,35 @@ export function ScallopBadge({
   textColor?: string;
   ambientSpin?: boolean;
 }) {
-  const scale = useSharedValue(0.76);
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(reducedMotion ? 1 : 0.76);
   const rotation = useSharedValue(0);
+  const prevLabel = useRef(label);
 
   useEffect(() => {
+    if (reducedMotion) {
+      scale.value = 1;
+      cancelAnimation(rotation);
+      rotation.value = 0;
+      return;
+    }
     scale.value = withSpring(1, EXPRESSIVE_SPRING);
     if (ambientSpin) {
       rotation.value = withRepeat(withTiming(360, { duration: 36000, easing: Easing.linear }), -1, false);
+    } else {
+      cancelAnimation(rotation);
     }
-  }, [ambientSpin, rotation, scale]);
+  }, [ambientSpin, reducedMotion, rotation, scale]);
+
+  useEffect(() => {
+    if (prevLabel.current === label) return;
+    prevLabel.current = label;
+    if (reducedMotion) return;
+    scale.value = withSequence(
+      withSpring(1.08, EXPRESSIVE_FAST_SPRING),
+      withSpring(1, EXPRESSIVE_SPRING),
+    );
+  }, [label, reducedMotion, scale]);
 
   const shapeStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }, { rotate: `${rotation.value}deg` }],
@@ -138,6 +169,7 @@ export function WavyLinearProgress({
   height?: number;
   animateWave?: boolean;
 }) {
+  const reducedMotion = useReducedMotion();
   const [width, setWidth] = useState(0);
   const trackWidth = useSharedValue(0);
   const clamped = Math.max(0, Math.min(1, progress));
@@ -145,16 +177,19 @@ export function WavyLinearProgress({
   const phase = useSharedValue(0);
 
   useEffect(() => {
-    fillRatio.value = withSpring(clamped, EXPRESSIVE_GENTLE_SPRING);
-  }, [clamped, fillRatio]);
+    fillRatio.value = reducedMotion
+      ? withTiming(clamped, { duration: 160, easing: M3_EASING_DECELERATE })
+      : withSpring(clamped, EXPRESSIVE_GENTLE_SPRING);
+  }, [clamped, reducedMotion, fillRatio]);
 
   useEffect(() => {
-    if (!animateWave) {
+    if (!animateWave || reducedMotion) {
+      cancelAnimation(phase);
       phase.value = 0;
       return;
     }
     phase.value = withRepeat(withTiming(-WAVE_PERIOD, { duration: 1500, easing: Easing.linear }), -1, false);
-  }, [animateWave, phase]);
+  }, [animateWave, reducedMotion, phase]);
 
   const wavePath = useMemo(() => (width > 0 ? buildWavePath(width, height) : ''), [width, height]);
 
@@ -243,6 +278,7 @@ export function WavyCircularProgress({
   trackColor?: string;
   overColor?: string;
 }) {
+  const reducedMotion = useReducedMotion();
   const stroke = 8;
   const r = (size - stroke - 8) / 2;
   const cx = size / 2;
@@ -276,11 +312,13 @@ export function WavyCircularProgress({
     return { pathD: d, totalLen: len };
   }, [cx, cy, r]);
 
-  const animatedProgress = useSharedValue(0);
+  const animatedProgress = useSharedValue(reducedMotion ? ratio : 0);
 
   useEffect(() => {
-    animatedProgress.value = withSpring(ratio, EXPRESSIVE_GENTLE_SPRING);
-  }, [ratio, animatedProgress]);
+    animatedProgress.value = reducedMotion
+      ? withTiming(ratio, { duration: 160, easing: M3_EASING_DECELERATE })
+      : withSpring(ratio, EXPRESSIVE_GENTLE_SPRING);
+  }, [ratio, reducedMotion, animatedProgress]);
 
   const animatedProps = useAnimatedProps(() => ({
     strokeDashoffset: totalLen * (1 - animatedProgress.value),
@@ -315,7 +353,7 @@ export function WavyCircularProgress({
 }
 
 /**
- * M3 Expressive Connected Button Group with native shape-morphing.
+ * M3 Expressive Connected Button Group with native shape-morphing and smooth color transitions.
  * Unselected buttons keep tight 8px inner corners (pill outer caps); selecting an option
  * springs its corners into a full pill (`999`) with tactile bounce.
  */
@@ -367,17 +405,28 @@ function ConnectedSegment({
   warn: boolean;
   onPress: () => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const innerRadius = useSharedValue(selected ? 26 : 8);
+  const activeProgress = useSharedValue(selected ? 1 : 0);
+
+  const onBg = colors.primary;
+  const offBg = colors.surfaceHighest;
 
   useEffect(() => {
-    innerRadius.value = withSpring(selected ? 26 : 8, EXPRESSIVE_SPRING);
-  }, [selected, innerRadius]);
+    innerRadius.value = reducedMotion
+      ? selected
+        ? 26
+        : 8
+      : withSpring(selected ? 26 : 8, EXPRESSIVE_SPRING);
+    activeProgress.value = withTiming(selected ? 1 : 0, { duration: 180, easing: M3_EASING_EMPHASIZED });
+  }, [selected, reducedMotion, innerRadius, activeProgress]);
 
   const morphStyle = useAnimatedStyle(() => ({
     borderTopLeftRadius: isFirst ? 999 : innerRadius.value,
     borderBottomLeftRadius: isFirst ? 999 : innerRadius.value,
     borderTopRightRadius: isLast ? 999 : innerRadius.value,
     borderBottomRightRadius: isLast ? 999 : innerRadius.value,
+    backgroundColor: interpolateColor(activeProgress.value, [0, 1], [offBg, onBg]),
   }));
 
   const isLarge = size === 'large';
@@ -395,7 +444,6 @@ function ConnectedSegment({
         style={[
           styles.connectedSegment,
           isLarge ? styles.connectedLarge : styles.connectedCompact,
-          selected ? styles.connectedSegmentOn : styles.connectedSegmentOff,
           warn && !selected && { borderWidth: 1, borderColor: colors.warning },
           morphStyle,
         ]}
@@ -417,6 +465,7 @@ function ConnectedSegment({
 /**
  * M3 Expressive Split Button:
  * Pairs a primary action pill with an attached trailing chevron trigger separated by a crisp 3px gap.
+ * Includes M3 Expressive corner morph on press and tactile chevron bounce.
  */
 export function SplitButton({
   label,
@@ -433,6 +482,11 @@ export function SplitButton({
 }) {
   const bg = tone === 'primary' ? colors.primary : colors.secondaryContainer;
   const fg = tone === 'primary' ? colors.onPrimary : colors.onSecondaryContainer;
+  const chevronPress = useSharedValue(0);
+
+  const chevronStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: chevronPress.value * 2 }, { scale: 1 + chevronPress.value * 0.12 }],
+  }));
 
   if (!onMenu) {
     return (
@@ -440,6 +494,7 @@ export function SplitButton({
         accessibilityRole="button"
         onPress={onPrimary}
         haptic="medium"
+        morphRadius={{ rest: 26, pressed: 14 }}
         style={[styles.splitSingle, { backgroundColor: bg }]}
       >
         <Text style={[styles.splitLabel, { color: fg }]}>{label}</Text>
@@ -463,11 +518,17 @@ export function SplitButton({
         accessibilityRole="button"
         accessibilityLabel={menuAccessibilityLabel}
         onPress={onMenu}
+        onPressIn={() => {
+          chevronPress.value = withSpring(1, EXPRESSIVE_FAST_SPRING);
+        }}
+        onPressOut={() => {
+          chevronPress.value = withSpring(0, EXPRESSIVE_SPRING);
+        }}
         haptic="tap"
         scaleTo={0.93}
         style={[styles.splitTrail, { backgroundColor: bg }]}
       >
-        <Text style={[styles.splitChevron, { color: fg }]}>▾</Text>
+        <Animated.Text style={[styles.splitChevron, { color: fg }, chevronStyle]}>▾</Animated.Text>
       </M3Pressable>
     </View>
   );
@@ -491,7 +552,7 @@ export function segmentedCorners(isFirst: boolean, isLast: boolean): ViewStyle {
 }
 
 /**
- * Animated linear progress bar (non-wavy) for compact breakdown rows & top session progress.
+ * Animated linear progress bar (non-wavy) for compact breakdown rows and top session progress.
  */
 export function AnimatedLinearBar({
   progress,
@@ -504,13 +565,16 @@ export function AnimatedLinearBar({
   trackColor?: string;
   height?: number;
 }) {
+  const reducedMotion = useReducedMotion();
   const trackWidth = useSharedValue(0);
   const clamped = Math.max(0, Math.min(1, progress));
   const anim = useSharedValue(clamped);
 
   useEffect(() => {
-    anim.value = withSpring(clamped, EXPRESSIVE_FAST_SPRING);
-  }, [clamped, anim]);
+    anim.value = reducedMotion
+      ? withTiming(clamped, { duration: 150, easing: M3_EASING_DECELERATE })
+      : withSpring(clamped, EXPRESSIVE_FAST_SPRING);
+  }, [clamped, reducedMotion, anim]);
 
   const fillStyle = useAnimatedStyle(() => ({
     width: trackWidth.value * anim.value,
@@ -568,12 +632,6 @@ const styles = themedStyles(() => ({
   connectedLarge: {
     minHeight: 54,
     paddingHorizontal: 10,
-  },
-  connectedSegmentOn: {
-    backgroundColor: colors.primary,
-  },
-  connectedSegmentOff: {
-    backgroundColor: colors.surfaceHighest,
   },
   connectedTextCompact: {
     fontSize: font.small,

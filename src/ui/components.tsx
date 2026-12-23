@@ -1,9 +1,10 @@
 /**
- * Shared Material 3 Expressive building blocks (Material You Ocean).
- * Includes native spring press states, haptics, M3 Outlined inputs, full-pill buttons,
- * tactile steppers, shape-morphing filter chips, and M3 1.5.0 segmented list rows.
+ * Shared Material 3 Expressive building blocks (Material You).
+ * Includes native spring press states with corner-radius morphing, haptics, focus-animated
+ * M3 Outlined inputs, full-pill buttons, tactile steppers with value pop, shape-morphing
+ * filter chips, animated error/warning banners, and M3 1.5.0 segmented list rows.
  */
-import { Children, cloneElement, isValidElement, useState, type ReactElement, type ReactNode } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -16,13 +17,30 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  interpolateColor,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
 import { segmentedCorners } from './expressive';
 import { GradientBackdrop } from './GradientBackdrop';
 import { CheckIcon } from './icons';
-import { M3_LAYOUT, M3Pressable } from './motion';
+import {
+  EXPRESSIVE_SPRING,
+  M3_EASING_EMPHASIZED,
+  M3_LAYOUT,
+  M3Checkmark,
+  M3Expand,
+  M3PopValue,
+  M3Pressable,
+} from './motion';
 import { colors, font, radius, space, TAP_MIN, themedStyles, typeface } from './theme';
 
 /** Room left under the last card on a tab screen so the Floating Toolbar never covers it. */
@@ -150,7 +168,8 @@ export function Button({
       onPress={onPress}
       disabled={disabled}
       haptic={isPrimary ? 'medium' : 'tap'}
-      scaleTo={0.96}
+      scaleTo={0.965}
+      morphRadius={{ rest: 28, pressed: 14 }}
       style={[
         styles.button,
         isPrimary && styles.buttonPrimary,
@@ -175,12 +194,16 @@ export function Button({
 
 /**
  * M3 Expressive 1.5.0 Segmented List group for RowLink items.
- * Automatically applies 24px outer top/bottom corners and 6px inner corners with 3px gaps.
+ * Automatically applies 24px outer top/bottom corners and 6px inner corners with 3px gaps,
+ * and smoothly reflows when rows are filtered or updated.
  */
 export function RowGroup({ children }: { children: ReactNode }) {
-  const valid = Children.toArray(children).filter((child): child is ReactElement<{ first?: boolean; last?: boolean; grouped?: boolean }> => isValidElement(child));
+  const reducedMotion = useReducedMotion();
+  const valid = Children.toArray(children).filter(
+    (child): child is ReactElement<{ first?: boolean; last?: boolean; grouped?: boolean }> => isValidElement(child),
+  );
   return (
-    <View style={styles.rowGroup}>
+    <Animated.View layout={reducedMotion ? undefined : M3_LAYOUT} style={styles.rowGroup}>
       {valid.map((child, idx) =>
         cloneElement(child, {
           grouped: true,
@@ -188,7 +211,7 @@ export function RowGroup({ children }: { children: ReactNode }) {
           last: idx === valid.length - 1,
         }),
       )}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -240,7 +263,51 @@ export function RowLink({
   );
 }
 
-/** M3 Expressive toggle filter chips with spring bounce and selection checkmark. */
+function AnimatedChip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const reducedMotion = useReducedMotion();
+  const progress = useSharedValue(selected ? 1 : 0);
+  const corner = useSharedValue(selected ? 22 : 12);
+
+  const offBg = colors.surfaceHigh;
+  const onBg = colors.primary;
+
+  useEffect(() => {
+    progress.value = withTiming(selected ? 1 : 0, { duration: 180, easing: M3_EASING_EMPHASIZED });
+    corner.value = reducedMotion ? (selected ? 22 : 12) : withSpring(selected ? 22 : 12, EXPRESSIVE_SPRING);
+  }, [selected, reducedMotion, progress, corner]);
+
+  const chipStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(progress.value, [0, 1], [offBg, onBg]),
+    borderRadius: corner.value,
+  }));
+
+  return (
+    <M3Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      haptic="select"
+      scaleTo={0.93}
+    >
+      <Animated.View layout={reducedMotion ? undefined : M3_LAYOUT} style={[styles.chip, chipStyle]}>
+        <M3Checkmark visible={selected}>
+          <CheckIcon color={colors.onPrimary} size={15} />
+        </M3Checkmark>
+        <Text style={[styles.chipLabel, selected && { color: colors.onPrimary, fontWeight: '700' }]}>{label}</Text>
+      </Animated.View>
+    </M3Pressable>
+  );
+}
+
+/** M3 Expressive toggle filter chips with shape-morphing corners, color interpolation, and animated checkmark. */
 export function Chips<T extends string>({
   options,
   selected,
@@ -250,25 +317,17 @@ export function Chips<T extends string>({
   selected: readonly T[];
   onToggle: (id: T) => void;
 }) {
+  const reducedMotion = useReducedMotion();
   return (
-    <Animated.View layout={M3_LAYOUT} style={styles.chips}>
-      {options.map((option) => {
-        const on = selected.includes(option.id);
-        return (
-          <M3Pressable
-            key={option.id}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: on }}
-            onPress={() => onToggle(option.id)}
-            haptic="select"
-            scaleTo={0.93}
-            style={[styles.chip, on && styles.chipOn]}
-          >
-            {on ? <CheckIcon color={colors.onPrimary} size={15} /> : null}
-            <Text style={[styles.chipLabel, on && { color: colors.onPrimary, fontWeight: '700' }]}>{option.label}</Text>
-          </M3Pressable>
-        );
-      })}
+    <Animated.View layout={reducedMotion ? undefined : M3_LAYOUT} style={styles.chips}>
+      {options.map((option) => (
+        <AnimatedChip
+          key={option.id}
+          label={option.label}
+          selected={selected.includes(option.id)}
+          onPress={() => onToggle(option.id)}
+        />
+      ))}
     </Animated.View>
   );
 }
@@ -293,34 +352,56 @@ export function Field({
   secret?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
+  const focusProgress = useSharedValue(0);
+
+  const restBorder = colors.outlineVariant;
+  const activeBorder = colors.primary;
+  const restBg = colors.surfaceLow;
+  const activeBg = colors.surface;
+  const restLabel = colors.onSurfaceVariant;
+  const activeLabel = colors.primary;
+
+  useEffect(() => {
+    focusProgress.value = withTiming(focused ? 1 : 0, { duration: 180, easing: M3_EASING_EMPHASIZED });
+  }, [focused, focusProgress]);
+
+  const inputBoxStyle = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(focusProgress.value, [0, 1], [restBorder, activeBorder]),
+    backgroundColor: interpolateColor(focusProgress.value, [0, 1], [restBg, activeBg]),
+  }));
+
+  const labelStyle = useAnimatedStyle(() => ({
+    color: interpolateColor(focusProgress.value, [0, 1], [restLabel, activeLabel]),
+  }));
 
   return (
     <View style={{ marginBottom: space.md }}>
-      <Text style={[styles.fieldLabel, focused && { color: colors.primary }]}>{label}</Text>
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        keyboardType={keyboardType}
-        placeholder={placeholder}
-        placeholderTextColor={colors.outline}
-        multiline={multiline}
-        secureTextEntry={secret}
-        autoCapitalize={secret ? 'none' : undefined}
-        autoCorrect={secret ? false : undefined}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={[
-          styles.input,
-          focused && styles.inputFocused,
-          multiline && { minHeight: 96, textAlignVertical: 'top', paddingVertical: space.md },
-        ]}
-      />
+      <Animated.Text style={[styles.fieldLabel, labelStyle]}>{label}</Animated.Text>
+      <Animated.View style={[styles.inputWrap, inputBoxStyle, multiline && { minHeight: 96 }]}>
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          keyboardType={keyboardType}
+          placeholder={placeholder}
+          placeholderTextColor={colors.outline}
+          multiline={multiline}
+          secureTextEntry={secret}
+          autoCapitalize={secret ? 'none' : undefined}
+          autoCorrect={secret ? false : undefined}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={[
+            styles.input,
+            multiline && { minHeight: 92, textAlignVertical: 'top', paddingVertical: space.md },
+          ]}
+        />
+      </Animated.View>
       {hint ? <Text style={[styles.dim, { marginTop: space.xs, fontSize: font.small }]}>{hint}</Text> : null}
     </View>
   );
 }
 
-/** Big M3 Expressive pill stepper with tactile circular −/+ controls for sweaty hands. */
+/** Big M3 Expressive pill stepper with tactile circular -/+ controls and spring value pop. */
 export function Stepper({
   label,
   value,
@@ -347,17 +428,21 @@ export function Stepper({
           accessibilityLabel={`Decrease ${label}`}
           onPress={() => onChange(clamp(value - step))}
           haptic="select"
-          scaleTo={0.88}
+          scaleTo={0.86}
+          morphRadius={{ rest: 27, pressed: 16 }}
           style={styles.stepperButton}
         >
           <Text style={styles.stepperSign}>−</Text>
         </M3Pressable>
-        <Text style={styles.stepperValue}>{format(value)}</Text>
+        <M3PopValue triggerKey={value} peakScale={1.07} style={{ flex: 1 }}>
+          <Text style={styles.stepperValue}>{format(value)}</Text>
+        </M3PopValue>
         <M3Pressable
           accessibilityLabel={`Increase ${label}`}
           onPress={() => onChange(clamp(value + step))}
           haptic="select"
-          scaleTo={0.88}
+          scaleTo={0.86}
+          morphRadius={{ rest: 27, pressed: 16 }}
           style={styles.stepperButton}
         >
           <Text style={styles.stepperSign}>+</Text>
@@ -368,28 +453,51 @@ export function Stepper({
 }
 
 export function ErrorList({ errors }: { errors: string[] }) {
+  const reducedMotion = useReducedMotion();
+  const shakeX = useSharedValue(0);
+  const sig = errors.join('|');
+
+  useEffect(() => {
+    if (errors.length === 0 || reducedMotion) return;
+    shakeX.value = withSequence(
+      withTiming(-6, { duration: 45 }),
+      withTiming(6, { duration: 45 }),
+      withTiming(-4, { duration: 40 }),
+      withTiming(3, { duration: 40 }),
+      withTiming(0, { duration: 40 }),
+    );
+  }, [sig, errors.length, reducedMotion, shakeX]);
+
+  const shakeStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: shakeX.value }],
+  }));
+
   if (errors.length === 0) return null;
   return (
-    <View style={styles.errorBox}>
-      {errors.map((error) => (
-        <Text key={error} style={{ color: colors.onErrorContainer, fontSize: font.body, fontWeight: '500' }}>
-          {error}
-        </Text>
-      ))}
-    </View>
+    <M3Expand>
+      <Animated.View style={[styles.errorBox, shakeStyle]}>
+        {errors.map((error) => (
+          <Text key={error} style={{ color: colors.onErrorContainer, fontSize: font.body, fontWeight: '500' }}>
+            {error}
+          </Text>
+        ))}
+      </Animated.View>
+    </M3Expand>
   );
 }
 
 export function WarningList({ warnings }: { warnings: string[] }) {
   if (warnings.length === 0) return null;
   return (
-    <View style={styles.warningBox}>
-      {warnings.map((warning) => (
-        <Text key={warning} style={{ color: colors.onWarningContainer, fontSize: font.body }}>
-          ⚠ {warning}
-        </Text>
-      ))}
-    </View>
+    <M3Expand>
+      <View style={styles.warningBox}>
+        {warnings.map((warning) => (
+          <Text key={warning} style={{ color: colors.onWarningContainer, fontSize: font.body }}>
+            ⚠ {warning}
+          </Text>
+        ))}
+      </View>
+    </M3Expand>
   );
 }
 
@@ -468,30 +576,25 @@ export const styles = themedStyles(() => ({
   chip: {
     minHeight: 44,
     paddingHorizontal: space.lg,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceHigh,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     justifyContent: 'center',
   },
-  chipOn: { backgroundColor: colors.primary },
   chipLabel: { color: colors.onSurface, fontSize: font.body, ...typeface('bodyMedium') },
   fieldLabel: { color: colors.onSurfaceVariant, fontSize: font.small, ...typeface('bodyMedium'), marginBottom: 6, paddingHorizontal: 2 },
-  input: {
+  inputWrap: {
     minHeight: TAP_MIN,
     borderRadius: radius.md,
     borderWidth: 1.5,
-    borderColor: colors.outlineVariant,
-    backgroundColor: colors.surfaceLow,
+    justifyContent: 'center',
+  },
+  input: {
+    minHeight: TAP_MIN - 4,
     color: colors.onSurface,
     fontSize: font.large,
     ...typeface('bodyMedium'),
     paddingHorizontal: space.lg,
-  },
-  inputFocused: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
   },
   stepper: {
     flexDirection: 'row',
@@ -510,7 +613,6 @@ export const styles = themedStyles(() => ({
   },
   stepperSign: { color: colors.onSurface, fontSize: 26, ...typeface('bodyMedium'), lineHeight: 28 },
   stepperValue: {
-    flex: 1,
     textAlign: 'center',
     color: colors.onSurface,
     fontSize: font.title,

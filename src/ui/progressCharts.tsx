@@ -4,12 +4,12 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, Text, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { areaPath, labelIndexesByX, makeScale, nearestIndex, niceTicks, smoothPath, type Point } from './chartGeometry';
 import { Card } from './components';
-import { hapticSelect } from './motion';
+import { hapticSelect, M3_EASING_DECELERATE } from './motion';
 import { colors, font, space, themedStyles } from './theme';
 
 const AXIS_WIDTH = 38;
@@ -242,11 +242,16 @@ function useScrub(centers: readonly number[], onSelect: (i: number | null) => vo
 
 /** Bars rise from the baseline; lines are uncovered left to right. Skipped when the phone asks for less motion. */
 function Reveal({ kind, width, height, dataKey, children }: { kind: 'bars' | 'line'; width: number; height: number; dataKey: string; children: ReactNode }) {
-  const progress = useSharedValue(0);
+  const reducedMotion = useReducedMotion();
+  const progress = useSharedValue(reducedMotion ? 1 : 0);
   useEffect(() => {
+    if (reducedMotion) {
+      progress.value = 1;
+      return;
+    }
     progress.value = 0;
-    progress.value = withTiming(1, { duration: 520, easing: Easing.out(Easing.cubic) });
-  }, [dataKey, progress]);
+    progress.value = withTiming(1, { duration: 480, easing: M3_EASING_DECELERATE });
+  }, [dataKey, reducedMotion, progress]);
 
   const style = useAnimatedStyle(() =>
     kind === 'bars' ? { width, transform: [{ scaleY: Math.max(0.001, progress.value) }] } : { width: width * progress.value, transform: [{ scaleY: 1 }] },

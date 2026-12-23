@@ -18,7 +18,7 @@ import { ListGroup, SectionHeader, SegmentedControl } from '@/ui/cards';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ScallopBadge } from '@/ui/expressive';
 import { formatHoursMinutes, formatMonthDay } from '@/ui/format';
-import { M3Enter, M3Pressable } from '@/ui/motion';
+import { M3Enter, M3Expand, M3Pressable } from '@/ui/motion';
 import { ScrubChart, Sparkline } from '@/ui/progressCharts';
 import { colors, font, radius, space, themedStyles } from '@/ui/theme';
 
@@ -61,9 +61,15 @@ export default function ProgressTab() {
         <Milestones />
       </M3Enter>
 
-      <M3Enter index={5}>
+      <M3Enter index={5} layout>
         <SectionLabel>Weekly review</SectionLabel>
-        {reviewOpen ? <WeeklyReview /> : <Button variant="secondary" label="Open this week's review" onPress={() => setReviewOpen(true)} />}
+        {reviewOpen ? (
+          <M3Expand>
+            <WeeklyReview />
+          </M3Expand>
+        ) : (
+          <Button variant="secondary" label="Open this week's review" onPress={() => setReviewOpen(true)} />
+        )}
       </M3Enter>
 
       <SectionLabel>More</SectionLabel>

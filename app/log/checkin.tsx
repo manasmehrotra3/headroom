@@ -7,6 +7,7 @@ import { startOfWeek, todayKey } from '@/domain/dates';
 import { adjustToday, refreshWeek } from '@/db/repos/planRepo';
 import { recomputeDay } from '@/sync/syncService';
 import { Body, Button, Chips, Field, Screen, SectionLabel, Title } from '@/ui/components';
+import { M3Enter, M3Expand, hapticSuccess } from '@/ui/motion';
 import { space } from '@/ui/theme';
 
 const ENERGY = [
@@ -30,6 +31,7 @@ export default function CheckinScreen() {
   const [note, setNote] = useState(existing?.note ?? '');
 
   const save = () => {
+    hapticSuccess();
     saveCheckin({ date: today, energy, soreness, painAreas: pain, note });
     recomputeDay(today);
     // Re-plan the rest of the week: pain removes sessions, and clearing it brings them back.
@@ -44,22 +46,28 @@ export default function CheckinScreen() {
       <Screen edges={['bottom']} footer={<Button label="Save" onPress={save} />}>
         <Title subtitle="Three taps. Pain changes today's plan; the rest feeds readiness.">How are you?</Title>
 
-        <SectionLabel>Energy</SectionLabel>
-        <Chips options={ENERGY} selected={[String(energy)]} onToggle={(id) => setEnergy(Number(id))} />
+        <M3Enter index={0}>
+          <SectionLabel>Energy</SectionLabel>
+          <Chips options={ENERGY} selected={[String(energy)]} onToggle={(id) => setEnergy(Number(id))} />
+        </M3Enter>
 
-        <SectionLabel>Soreness</SectionLabel>
-        <Chips options={SORENESS} selected={[String(soreness)]} onToggle={(id) => setSoreness(Number(id))} />
+        <M3Enter index={1}>
+          <SectionLabel>Soreness</SectionLabel>
+          <Chips options={SORENESS} selected={[String(soreness)]} onToggle={(id) => setSoreness(Number(id))} />
+        </M3Enter>
 
-        <SectionLabel>Any pain? Tap where</SectionLabel>
-        <Body dim>Soreness is normal. Pain is sharp, one-sided, or changes how you move. Leave blank if none.</Body>
-        <Chips options={BODY_AREAS} selected={pain} onToggle={(area) => setPain((p) => (p.includes(area) ? p.filter((a) => a !== area) : [...p, area]))} />
-        {pain.length > 0 ? (
-          <>
-            <SectionLabel>Note</SectionLabel>
-            <Field label="Optional" placeholder="e.g. left knee, front, after stairs" value={note} onChangeText={setNote} />
-          </>
-        ) : null}
-        <Body dim>{'\n'}Sessions never push through pain: exercises loading that area are removed today.</Body>
+        <M3Enter index={2} layout>
+          <SectionLabel>Any pain? Tap where</SectionLabel>
+          <Body dim>Soreness is normal. Pain is sharp, one-sided, or changes how you move. Leave blank if none.</Body>
+          <Chips options={BODY_AREAS} selected={pain} onToggle={(area) => setPain((p) => (p.includes(area) ? p.filter((a) => a !== area) : [...p, area]))} />
+          {pain.length > 0 ? (
+            <M3Expand>
+              <SectionLabel>Note</SectionLabel>
+              <Field label="Optional" placeholder="e.g. left knee, front, after stairs" value={note} onChangeText={setNote} />
+            </M3Expand>
+          ) : null}
+          <Body dim>{'\n'}Sessions never push through pain: exercises loading that area are removed today.</Body>
+        </M3Enter>
       </Screen>
     </>
   );

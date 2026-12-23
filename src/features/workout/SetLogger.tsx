@@ -6,7 +6,7 @@ import type { Exercise } from '@/domain/strength/types';
 import { kgToLb, lbToKg, roundTo } from '@/domain/units';
 import { Button, Stepper } from '@/ui/components';
 import { ConnectedButtonGroup } from '@/ui/expressive';
-import { M3Pressable, hapticSuccess } from '@/ui/motion';
+import { M3Expand, M3Pressable, hapticSuccess } from '@/ui/motion';
 import { colors, font, radius, space, themedStyles } from '@/ui/theme';
 
 export interface SetInput {
@@ -114,13 +114,15 @@ export function SetLogger({
       </Text>
 
       {showNote ? (
-        <TextInput
-          value={note}
-          onChangeText={setNote}
-          placeholder="Note (optional): seat 4, felt easy…"
-          placeholderTextColor={colors.outline}
-          style={styles.note}
-        />
+        <M3Expand>
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            placeholder="Note (optional): seat 4, felt easy…"
+            placeholderTextColor={colors.outline}
+            style={styles.note}
+          />
+        </M3Expand>
       ) : (
         <M3Pressable onPress={() => setShowNote(true)} haptic="tap" style={styles.noteToggle}>
           <Text style={styles.noteToggleText}>+ Add a note</Text>

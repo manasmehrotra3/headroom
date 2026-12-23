@@ -9,6 +9,7 @@ import { useMilestones } from '@/features/progress/useProgress';
 import { ListGroup } from '@/ui/cards';
 import { Body, Card, Screen, SectionLabel } from '@/ui/components';
 import { AnimatedLinearBar } from '@/ui/expressive';
+import { M3Enter } from '@/ui/motion';
 import { colors, font, space, themedStyles } from '@/ui/theme';
 
 /** Every record and mark reached, and the ones coming up. */
@@ -23,40 +24,42 @@ export default function MilestonesScreen() {
       <Stack.Screen options={{ title: 'Milestones' }} />
       <Screen edges={['bottom']}>
         {next.length > 0 ? (
-          <>
+          <M3Enter index={0}>
             <SectionLabel>Next up</SectionLabel>
             <Card style={{ gap: space.lg }}>
               {next.map((mark) => (
                 <NextUp key={mark.id} mark={mark} />
               ))}
             </Card>
-          </>
+          </M3Enter>
         ) : null}
 
         {fastest.length > 0 ? (
-          <>
+          <M3Enter index={1}>
             <SectionLabel>Fastest runs</SectionLabel>
             <ListGroup>
               {fastest.map((m) => (
                 <MilestoneRow key={m.id} milestone={m} today={today} />
               ))}
             </ListGroup>
-          </>
+          </M3Enter>
         ) : null}
 
-        <SectionLabel>Reached</SectionLabel>
-        {others.length > 0 ? (
-          <ListGroup>
-            {others.map((m) => (
-              <MilestoneRow key={m.id} milestone={m} today={today} />
-            ))}
-          </ListGroup>
-        ) : (
-          <Card>
-            <Body dim>Your records show up here after a few sessions.</Body>
-          </Card>
-        )}
-        <Body dim>Counted from everything recorded in the app. Fastest runs are the quickest stretch inside any run. ~ means the watch sent no time for it, so it comes from that run's average pace.</Body>
+        <M3Enter index={2}>
+          <SectionLabel>Reached</SectionLabel>
+          {others.length > 0 ? (
+            <ListGroup>
+              {others.map((m) => (
+                <MilestoneRow key={m.id} milestone={m} today={today} />
+              ))}
+            </ListGroup>
+          ) : (
+            <Card>
+              <Body dim>Your records show up here after a few sessions.</Body>
+            </Card>
+          )}
+          <Body dim>Counted from everything recorded in the app. Fastest runs are the quickest stretch inside any run. ~ means the watch sent no time for it, so it comes from that run's average pace.</Body>
+        </M3Enter>
       </Screen>
     </>
   );

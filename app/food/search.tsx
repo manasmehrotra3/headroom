@@ -11,6 +11,7 @@ import { PortionSheet } from '@/features/food/PortionSheet';
 import { hasUsdaKey, searchOpenFoodFactsIndia, searchUsda, type LookupResult } from '@/services/foodLookup';
 import { Body, Button, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
 import { ConnectedButtonGroup } from '@/ui/expressive';
+import { M3Enter } from '@/ui/motion';
 import { colors, font, radius, space } from '@/ui/theme';
 
 const TABS = [
@@ -119,18 +120,20 @@ export default function FoodSearch() {
           </View>
         ) : null}
 
-        {local.length > 0 ? (
-          <RowGroup>
-            {local.map((f) => (
-              <RowLink key={f.id} label={f.name} value={`${Math.round(f.kcal100)} kcal · ${Math.round(f.protein100)}g P`} onPress={() => setPicked(f)} />
-            ))}
-          </RowGroup>
-        ) : (
-          <>
-            <Body dim>{tab === 'search' ? 'Nothing local matches.' : 'Nothing here yet.'}</Body>
-            {addOwn}
-          </>
-        )}
+        <M3Enter key={tab} index={0} direction="fade">
+          {local.length > 0 ? (
+            <RowGroup>
+              {local.map((f) => (
+                <RowLink key={f.id} label={f.name} value={`${Math.round(f.kcal100)} kcal · ${Math.round(f.protein100)}g P`} onPress={() => setPicked(f)} />
+              ))}
+            </RowGroup>
+          ) : (
+            <>
+              <Body dim>{tab === 'search' ? 'Nothing local matches.' : 'Nothing here yet.'}</Body>
+              {addOwn}
+            </>
+          )}
+        </M3Enter>
 
         {tab === 'search' && query.trim().length >= 3 ? (
           <View style={{ marginTop: space.md, gap: space.sm }}>
@@ -164,7 +167,7 @@ export default function FoodSearch() {
           Local Indian dishes follow INDB / IFCT 2017 estimates. Online picks are saved locally for offline use.
         </Text>
       </Screen>
-      {picked ? <PortionSheet key={picked.id} food={picked} onLog={log} onClose={() => setPicked(null)} /> : null}
+      <PortionSheet food={picked} onLog={log} onClose={() => setPicked(null)} />
     </>
   );
 }

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Text, Vibration, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 
 import { formatDuration } from '@/domain/units';
 import { useActiveWorkout } from '@/stores/activeWorkout';
 import { cancelRestNotification } from '@/sync/notifications';
 import { WavyLinearProgress } from '@/ui/expressive';
-import { M3Pressable } from '@/ui/motion';
+import { M3_LAYOUT, M3PopValue, M3Pressable } from '@/ui/motion';
 import { colors, font, radius, space, TAP_MIN, themedStyles } from '@/ui/theme';
 
 /**
@@ -44,7 +44,12 @@ export function RestTimer() {
   };
 
   return (
-    <Animated.View entering={FadeInDown.springify().damping(17).stiffness(240)} style={styles.box}>
+    <Animated.View
+      entering={FadeInDown.springify().damping(17).stiffness(240)}
+      exiting={FadeOutUp.duration(170)}
+      layout={M3_LAYOUT}
+      style={styles.box}
+    >
       <View style={styles.headerRow}>
         <Text style={styles.label} numberOfLines={1}>
           REST · NEXT: {nextUp.toUpperCase()}
@@ -52,7 +57,9 @@ export function RestTimer() {
         <Text style={styles.total}>{formatDuration(restTotalSec)}</Text>
       </View>
 
-      <Text style={styles.time}>{formatDuration(remaining)}</Text>
+      <M3PopValue triggerKey={remaining <= 5 ? remaining : 'steady'} peakScale={1.06}>
+        <Text style={styles.time}>{formatDuration(remaining)}</Text>
+      </M3PopValue>
 
       <View style={styles.waveWrap}>
         <WavyLinearProgress
