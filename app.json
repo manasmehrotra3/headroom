@@ -2,7 +2,7 @@
   "expo": {
     "name": "Headroom",
     "slug": "headroom",
-    "version": "0.25.5",
+    "version": "0.30.0",
     "scheme": "headroom",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -10,7 +10,7 @@
     "backgroundColor": "#101418",
     "ios": {
       "bundleIdentifier": "com.manasmehrotra.headroom",
-      "buildNumber": "31",
+      "buildNumber": "32",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.manasmehrotra.headroom",
-      "versionCode": 37,
+      "versionCode": 38,
       "adaptiveIcon": {
         "backgroundColor": "#0E0F12",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -75,6 +75,7 @@
         }
       ],
       "./plugins/withStepsWidget",
+      "./plugins/withYearlyGoalsWidget",
       [
         "@kingstinct/react-native-healthkit",
         {

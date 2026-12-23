@@ -7,6 +7,8 @@ import { Text, View } from 'react-native';
 import { db } from '@/db/client';
 import { dailyMetrics, equipment, settings } from '@/db/schema';
 import { formatTimeOfDay12h, parseTimeOfDay } from '@/domain/dates';
+import { formatGoalMiles, YEARLY_GOAL_SPORTS, YEARLY_SPORT_META } from '@/domain/yearlyGoals';
+import { metersToMiles } from '@/domain/units';
 import { TabHeader } from '@/features/navigation/TabHeader';
 import { PHONE_HEALTH } from '@/sources/phoneHealth';
 import { Body, Card, RowGroup, RowLink, Screen, SectionLabel } from '@/ui/components';
@@ -61,6 +63,15 @@ export default function SettingsTab() {
   const activePalette: ThemePalette = current?.themePalette ?? 'ocean';
   const activeFont: FontPair = current?.fontPair ?? 'system';
   const scheme = colorScheme();
+  const yearlyGoalsValue = (() => {
+    const set = YEARLY_GOAL_SPORTS.flatMap((sport) => {
+      const m = sport === 'run' ? current?.yearlyRunGoalM : sport === 'cycling' ? current?.yearlyCyclingGoalM : current?.yearlySwimGoalM;
+      return m && m > 0 ? [{ sport, m }] : [];
+    });
+    if (set.length === 0) return 'not set';
+    if (set.length === 1) return `${formatGoalMiles(metersToMiles(set[0].m))} mi ${YEARLY_SPORT_META[set[0].sport].short.toLowerCase()}`;
+    return set.map((item) => YEARLY_SPORT_META[item.sport].short).join(' · ');
+  })();
 
   const updateAppearance = (patch: Partial<{ themeMode: ThemeMode; themePalette: ThemePalette; fontPair: FontPair }>) => {
     db.update(settings).set(patch).where(eq(settings.id, 1)).run();
@@ -89,6 +100,7 @@ export default function SettingsTab() {
           <RowLink icon={<SettingsIcon color={colors.primary} size={18} />} label="Effort scale" value={current?.effortScale === 'rir' ? 'RIR' : 'RPE'} onPress={() => router.push('/edit/effort')} />
           <RowLink icon={<RunIcon color={colors.primary} size={18} />} label="Running paces (VDOT)" onPress={() => router.push('/edit/paces')} />
           <RowLink icon={<ProgressIcon color={colors.primary} size={18} />} label="VO2 max" value={latestVo2 ? latestVo2.toFixed(1) : 'none yet'} onPress={() => router.push('/edit/vo2')} />
+          <RowLink icon={<ProgressIcon color={colors.primary} size={18} />} label="Yearly distance goals" value={yearlyGoalsValue} onPress={() => router.push('/edit/yearly-goals')} />
           <RowLink icon={<TodayIcon color={colors.primary} size={18} />} label="Races & race plan" onPress={() => router.push('/edit/races')} />
           <RowLink icon={<RunIcon color={colors.primary} size={18} />} label="Run history" onPress={() => router.push('/insights/runs')} />
           <RowLink icon={<TrainIcon color={colors.primary} size={18} />} label="Exercise library" onPress={() => router.push('/exercises')} />

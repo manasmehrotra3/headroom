@@ -65,6 +65,10 @@ export const settings = sqliteTable('settings', {
   fontPair: text('font_pair', { enum: ['system', 'expressive', 'editorial', 'athletic'] }).notNull().default('system'),
   /** Let the next A race reshape the weekly template (long ride / long run days). */
   useRaceTemplate: integer('use_race_template', { mode: 'boolean' }).notNull().default(true),
+  /** Yearly distance goals in metres (null = not set). */
+  yearlyRunGoalM: real('yearly_run_goal_m'),
+  yearlyCyclingGoalM: real('yearly_cycling_goal_m'),
+  yearlySwimGoalM: real('yearly_swim_goal_m'),
 });
 
 /** One row per item in domain/equipment.ts. */

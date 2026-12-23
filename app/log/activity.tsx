@@ -9,6 +9,7 @@ import { addDays, todayKey } from '@/domain/dates';
 import { milesToMeters } from '@/domain/units';
 import { importFitFromUri } from '@/sync/fitSync';
 import { dedupeRange, recomputeRange } from '@/sync/syncService';
+import { publishWidget } from '@/sync/widget';
 import { Body, Button, Card, Chips, Screen, SectionLabel, Stepper, Title } from '@/ui/components';
 import { ConnectedButtonGroup } from '@/ui/expressive';
 import { NumberField } from '@/ui/fields';
@@ -48,11 +49,12 @@ export default function LogActivity() {
       endedAt,
       rpe,
       rpeEstimated: false,
-      distanceM: type === 'run' && miles ? milesToMeters(miles) : null,
+      distanceM: (type === 'run' || type === 'cycling' || type === 'swim') && miles ? milesToMeters(miles) : null,
       tennisFormat: type === 'tennis' ? format : null,
     });
     dedupeRange(date, date);
     recomputeRange(date, today);
+    publishWidget();
     hapticSuccess();
     router.back();
   };
@@ -64,6 +66,7 @@ export default function LogActivity() {
     const res = await importFitFromUri(picked.assets[0].uri);
     setImporting(false);
     if (res.ok && res.activityId) {
+      publishWidget();
       hapticSuccess();
       router.replace(`/activity/${res.activityId}`);
     } else {
@@ -97,7 +100,7 @@ export default function LogActivity() {
             <ConnectedButtonGroup options={FORMAT} value={format} onChange={setFormat} size="large" />
           </View>
         ) : null}
-        {type === 'run' ? <NumberField decimal label="Distance (miles, optional)" value={miles} onChange={setMiles} /> : null}
+        {type === 'run' || type === 'cycling' || type === 'swim' ? <NumberField decimal label="Distance (miles, optional)" value={miles} onChange={setMiles} /> : null}
 
         <SectionLabel>How hard (RPE)</SectionLabel>
         <ConnectedButtonGroup options={RPE_OPTIONS} value={String(rpe)} onChange={(id) => setRpe(Number(id))} size="compact" />

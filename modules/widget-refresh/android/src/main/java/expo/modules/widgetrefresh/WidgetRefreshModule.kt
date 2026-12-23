@@ -7,32 +7,49 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * Lets the app redraw its home and lock screen widget straight away.
+ * Lets the app redraw all of its home and lock screen widgets straight away.
  *
- * Android only refreshes a widget on its own schedule, which is half an hour at best, so without
- * this the widget kept showing yesterday's steps long after a sync had updated the database. The
- * widget reads that database itself, so all this has to do is tell it to draw again.
+ * Android only refreshes widgets on its own schedule (half an hour at best), so without this a
+ * widget would keep showing stale numbers after a sync or goal change. Each widget reads the
+ * SQLite database directly, so all this has to do is ask every placed provider to redraw.
  *
- * The broadcast is explicit and stays inside the app, so no other app can trigger or see it.
+ * The broadcasts are explicit and stay inside the app.
  */
 class WidgetRefreshModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("WidgetRefresh")
 
-    /** Returns the number of placed widgets that were asked to redraw. */
+    /** Returns the total number of placed widgets that were asked to redraw. */
     Function("refresh") {
       val context = appContext.reactContext ?: return@Function 0
-      val provider = ComponentName(context.packageName, "${context.packageName}.StepsWidgetProvider")
-      val ids = AppWidgetManager.getInstance(context).getAppWidgetIds(provider)
-      if (ids.isEmpty()) return@Function 0
+      val manager = AppWidgetManager.getInstance(context)
+      var total = 0
 
-      context.sendBroadcast(
-        Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
-          component = provider
-          putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        }
-      )
-      ids.size
+      for (providerName in PROVIDERS) {
+        val provider = ComponentName(context.packageName, "${context.packageName}.$providerName")
+        val ids = manager.getAppWidgetIds(provider)
+        if (ids.isEmpty()) continue
+
+        context.sendBroadcast(
+          Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+            component = provider
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+          }
+        )
+        total += ids.size
+      }
+
+      total
     }
+  }
+
+  companion object {
+    private val PROVIDERS = listOf(
+      "StepsWidgetProvider",
+      "YearlyGoalsWidgetProvider",
+      "RunGoalWidgetProvider",
+      "CyclingGoalWidgetProvider",
+      "SwimGoalWidgetProvider"
+    )
   }
 }

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, lte } from 'drizzle-orm';
 import { useLiveQuery } from 'drizzle-orm/expo-sqlite';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -18,10 +18,12 @@ import type { PlannedSession, SessionDetail } from '@/domain/plan/types';
 import { READINESS_LABELS, type ReadinessBand } from '@/domain/readiness';
 import { RANGE_DAYS } from '@/domain/trends';
 import { trendArrow, vo2Summary } from '@/domain/vo2';
+import { yearlyGoalsSummary, yearOf, yearStartKey } from '@/domain/yearlyGoals';
 import { TabHeader } from '@/features/navigation/TabHeader';
 import { SessionCard } from '@/features/plan/SessionCard';
 import { DoneToday } from '@/features/today/DoneToday';
 import { StepsCard } from '@/features/today/StepsCard';
+import { YearlyGoalsCard } from '@/features/today/YearlyGoalsCard';
 import { RpePrompt } from '@/features/recovery/RpePrompt';
 import { TrendsCard } from '@/features/today/TrendsCard';
 import { WeekList } from '@/features/today/WeekList';
@@ -51,6 +53,7 @@ function hoursMinutes(min: number): string {
 /** Morning dashboard in Material 3 Expressive (Material You Ocean) with staggered native motion. */
 export default function TodayTab() {
   const today = todayKey();
+  const yearStart = yearStartKey(yearOf(today));
   const weekStart = startOfWeek(today);
   const { data: metricsRows } = useLiveQuery(db.select().from(dailyMetrics).where(eq(dailyMetrics.date, today)));
   const { data: checkinRows } = useLiveQuery(db.select().from(checkins).where(eq(checkins.date, today)));
@@ -67,6 +70,18 @@ export default function TodayTab() {
   const { data: weightRows } = useLiveQuery(db.select().from(bodyMeasurements).orderBy(asc(bodyMeasurements.measuredAt)));
   const { data: settingsRows } = useLiveQuery(db.select().from(settings).where(eq(settings.id, 1)));
   const { data: activityRows } = useLiveQuery(db.select().from(activities).where(eq(activities.date, today)));
+  const { data: ytdActivityRows } = useLiveQuery(
+    db
+      .select({
+        date: activities.date,
+        type: activities.type,
+        distanceM: activities.distanceM,
+        duplicateOf: activities.duplicateOf,
+      })
+      .from(activities)
+      .where(and(gte(activities.date, yearStart), lte(activities.date, today), isNull(activities.duplicateOf))),
+    [yearStart, today],
+  );
   const { data: syncRows } = useLiveQuery(db.select().from(syncState));
   const { data: historyRows } = useLiveQuery(
     db
@@ -119,6 +134,15 @@ export default function TodayTab() {
   const stepHistory = historyRows.flatMap((r) => (r.steps === null ? [] : [{ date: r.date, value: r.steps }]));
   const stepGoal = settingsRow?.stepGoal ?? 8000;
   const stepsToday = metrics?.steps ?? null;
+  const yearlyGoals = yearlyGoalsSummary(
+    {
+      runM: settingsRow?.yearlyRunGoalM ?? null,
+      cyclingM: settingsRow?.yearlyCyclingGoalM ?? null,
+      swimM: settingsRow?.yearlySwimGoalM ?? null,
+    },
+    ytdActivityRows,
+    today,
+  );
 
   const weighIns = weightRows.flatMap((r) => (r.weightKg === null ? [] : [{ date: r.date, weightKg: r.weightKg }]));
 
@@ -240,6 +264,7 @@ export default function TodayTab() {
 
       <M3Enter index={1}>
         <StepsCard steps={stepsToday} goal={stepGoal} activeKcal={metrics?.activeKcal ?? null} onPress={() => router.push('/edit/routine')} />
+        <YearlyGoalsCard summary={yearlyGoals} />
       </M3Enter>
 
       {!checkin ? (
